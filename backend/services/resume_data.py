@@ -4,7 +4,7 @@ RESUME_DATA = """
 Name: Harish Nigam
 Role: Full Stack Developer
 Location: Wazirabad, New Delhi
-Website: https://harishnigam.cloud
+Website: https://portfolio.nigamstudio.com
 
 About Me:
 Computer Science Engineering graduate (2023) from SGSITS, Indore. Experienced in building 

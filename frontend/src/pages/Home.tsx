@@ -237,7 +237,7 @@ export default function Home() {
       category: ["MERN", "PHP", "WordPress"],
       MERN: [
         {
-          link: "https://chatflow.harishnigam.cloud/",
+          link: "https://chatflow.nigamstudio.com/",
           githubLink: "https://github.com/harishnigam21/ChatFlow",
           image: "chatflow.png",
           title: "ChatFlow : A Real Time Messaging App",
@@ -257,7 +257,7 @@ Overall, ChatFlow demonstrates strong engineering practices including real-time 
           tech: "React.js, Redux Toolkit, Node.js, Express.js, MongoDB, Mongoose, Socket.io, Cloudinary, IndexedDB, JWT, Axios, React Three Fiber (Three.js",
         },
         {
-          link: "https://unitube.harishnigam.cloud/",
+          link: "https://unitube.nigamstudio.com/",
           githubLink: "https://github.com/harishnigam21/UniTube",
           image: "unitube.png",
           title: "Unitube : A Post Hub",
@@ -269,7 +269,7 @@ The backend uses middleware-based validation for request payloads, multer for ha
           tech: "Node js, Express js, MongoDB (Transaction, aggregation, sessions etc.), JWT Authentication, Multer, REST API, React.js, Redux, React Router",
         },
         {
-          link: "https://taskflow.harishnigam.cloud/",
+          link: "https://taskflow.nigamstudio.com/",
           githubLink: "https://github.com/harishnigam21/TaskFlow",
           image: "taskflow.png",
           title: "TaskFlow : A Task Book",
@@ -285,7 +285,7 @@ Additional features such as form validation using Zod, centralized error handlin
           tech: "Node.js, Express.js, Next.js, Redux Toolkit, TypeScript, Prisma ORM, MySQL, Zod, JWT Authentication",
         },
         {
-          link: "https://fileflux.harishnigam.cloud/",
+          link: "https://fileflux.nigamstudio.com/",
           githubLink: "https://github.com/harishnigam21/FileFlux",
           image: "conversion.png",
           title: "File / Media Conversion",
@@ -295,7 +295,7 @@ Additional features such as form validation using Zod, centralized error handlin
           tech: "Prisma, Express,Node, React, React Router, TailwindCSS, JWT, REST API, RazorPay",
         },
         {
-          link: "https://spodemy.harishnigam.cloud/",
+          link: "https://spodemy.nigamstudio.com/",
           githubLink: "https://github.com/harishnigam21/Spodemy",
           image: "spodemy.png",
           title: "Spodemy",
@@ -428,7 +428,7 @@ With structured templates, reusable components, and integrated frontend plugins,
               how we can collaborate to build something meaningful together.`,
       phone: ["+91 8962937969", "+91 8962008472"],
       email: "harishnigam21@gmail.com",
-      website: "https://harishnigam.cloud",
+      website: "https://nigamstudio.com",
       address: "Street Number 6, Wazirabad, New Delhi, 110084",
       googlemapIframe:
         "https://www.google.com/maps/embed?pb=!1m14!1m12!1m3!1d496.7706647974259!2d77.21771490000003!3d28.7242043!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!5e1!3m2!1sen!2sin!4v1750405525423!5m2!1sen!2sin",
