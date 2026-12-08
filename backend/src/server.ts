@@ -70,6 +70,13 @@ app.post("/api/chat", async (request, response) => {
 
 app.post("/new_user", async (request, response) => {
   const ip = request.get("x-forwarded-for")?.split(",")[0].trim() || request.ip;
+  const origin = request.get("origin");
+  const isLocalOrigin = origin && /^https?:\/\/(?:localhost\.?|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i.test(origin);
+  const isLoopback = ip && /^(?:::1|(?:::ffff:)?127(?:\.\d{1,3}){3})$/i.test(ip);
+  if (isLocalOrigin || isLoopback) {
+    response.sendStatus(204);
+    return;
+  }
   await db.collection("viewers").insertOne({ ip, visited_at: new Date() });
   response.json({ message: "Viewer captured" });
 });

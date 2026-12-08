@@ -74,7 +74,7 @@ export default function ReadmeModal({ repo, isOpen, onClose }: Props) {
               <div className="h-4 bg-gray-700 rounded w-5/6" />
             </div>
           ) : (
-            <div className="w-full lg:w-[75%] xl:w-1/2">
+            <div className="w-full lg:w-[75%]">
               <ReadmeViewer content={content} />
             </div>
           )}

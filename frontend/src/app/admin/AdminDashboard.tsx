@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { HiArrowPath } from "react-icons/hi2";
 import type { Portfolio } from "../../../../backend/src/portfolio-data";
 import PortfolioEditor, { updateField } from "./PortfolioEditor";
 import { sections } from "./editor-fields";
@@ -136,9 +137,13 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
     });
   }
 
+  function refreshAnalytics() {
+    void perform("Loading analytics", async () => setAnalytics(await request<Analytics>("analytics")));
+  }
+
   function showAnalytics() {
     setView("analytics");
-    void perform("Loading analytics", async () => setAnalytics(await request<Analytics>("analytics")));
+    refreshAnalytics();
   }
 
   if (!snapshot || !draft) {
@@ -216,6 +221,13 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
           </div>
         ) : (
           <div className="admin-analytics-scroll" role="region" aria-label="Analytics and chats" tabIndex={0}>
+            <div className="admin-row admin-analytics-heading">
+              <h2>Analytics and chats</h2>
+              <button type="button" className="admin-small admin-refresh" aria-label="Refresh analytics and chats"
+                title="Refresh analytics and chats" onClick={refreshAnalytics} disabled={Boolean(operation)}>
+                <HiArrowPath aria-hidden="true" />
+              </button>
+            </div>
             {message}
             {analytics && <AnalyticsPanel analytics={analytics} />}
           </div>
