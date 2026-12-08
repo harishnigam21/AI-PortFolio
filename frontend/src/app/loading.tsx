@@ -2,7 +2,7 @@ export default function Loading() {
   return (
     <main className="min-h-screen">
       <p className="sr-only" role="status">Loading portfolio</p>
-      <div aria-hidden="true" className="motion-safe:animate-pulse">
+      <div aria-hidden="true">
         <div className="loading-header">
           <div className="site-shell header-inner">
             <div className="h-10 w-10 rounded-full loading-block" />

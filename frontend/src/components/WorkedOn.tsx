@@ -1,5 +1,6 @@
 import { portfolioImage } from "../services/portfolio-image";
 import { projectLink } from "../services/project-link";
+import LoadingImage from "./LoadingImage";
 
 interface WorkedOnProps {
   info: {
@@ -24,9 +25,9 @@ export default function WorkedOn({ info }: WorkedOnProps) {
               rel="noreferrer"
               className="portfolio-card overflow-hidden"
             >
-              <img
+              <LoadingImage
                 src={portfolioImage(item.image, "website")}
-                className="w-full aspect-square object-cover" alt={item.image} loading="lazy"
+                className="aspect-5/3" alt={item.image} loading="lazy"
               />
             </a>
           ))}

@@ -1,5 +1,6 @@
 import { portfolioImage } from "../services/portfolio-image";
 import type { Portfolio } from "../../../backend/src/portfolio-data";
+import LoadingImage from "./LoadingImage";
 
 export default function Hero({ info, img }: { info: Portfolio["about"]; img: string }) {
   const [role, ...specialties] = info.title.split(/\s+[—–-]\s+/);
@@ -22,9 +23,7 @@ export default function Hero({ info, img }: { info: Portfolio["about"]; img: str
           {specialties.length > 0 && <p className="hero-specialties">{specialties.join(" — ").split("|").map((item) => item.trim()).join(" · ")}</p>}
         </div>
         <figure className="hero-portrait">
-          <div className="portrait-image">
-            <img src={portfolioImage(img)} alt={`Portrait of ${name}`} fetchPriority="high" />
-          </div>
+          <LoadingImage className="portrait-image" src={portfolioImage(img)} alt={`Portrait of ${name}`} fetchPriority="high" />
         </figure>
       </div>
     </section>

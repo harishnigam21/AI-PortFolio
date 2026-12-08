@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { HiArrowsPointingOut, HiOutlineAcademicCap, HiXMark } from "react-icons/hi2";
 import type { Portfolio } from "../../../backend/src/portfolio-data";
 import CardSlider from "./CardSlider";
+import LoadingImage from "./LoadingImage";
 
 type Certificate = Portfolio["achievements"]["certificate"][number];
 interface AchievementsProps {
@@ -63,7 +64,7 @@ export default function Achievements({ info }: AchievementsProps) {
               aria-haspopup="dialog"
               onClick={() => setCertificate(cert)}
             >
-              <img
+              <LoadingImage
                 src={portfolioImage(cert.image, "certificate")}
                 className="rounded-lg"
                 alt=""
@@ -98,7 +99,7 @@ export default function Achievements({ info }: AchievementsProps) {
           </div>
           {certificate?.image && (
             <>
-              <img src={portfolioImage(certificate.image, "certificate")} alt={`${certificate.name} certificate`} />
+              <LoadingImage className="certificate-dialog-image" src={portfolioImage(certificate.image, "certificate")} alt={`${certificate.name} certificate`} />
               <a className="text-action certificate-original" href={portfolioImage(certificate.image, "certificate")}
                 target="_blank" rel="noreferrer">Open original &#8599;</a>
             </>

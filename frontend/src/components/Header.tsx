@@ -6,6 +6,7 @@ import Link from "next/link";
 import { HiOutlineDocumentText } from "react-icons/hi2";
 import { list } from "../assets/myFunc/navlist";
 import ThemeToggle from "./ThemeToggle";
+import LoadingImage from "./LoadingImage";
 
 export default function Header({ name, image }: { name: string; image: string }) {
   const [open, setOpen] = useState(false);
@@ -36,7 +37,7 @@ export default function Header({ name, image }: { name: string; image: string })
     <header ref={header} className="site-header" data-hidden={hidden && !open}>
       <div className="site-shell header-inner">
         <a className="brand" href="#home" onClick={() => setOpen(false)}>
-          <img src={portfolioImage(image)} alt="" width={36} height={36} />
+          <LoadingImage className="brand-image" src={portfolioImage(image)} alt="" width={36} height={36} />
           {name}
         </a>
         <nav id="portfolio-navigation" className="site-nav" aria-label="Portfolio" data-open={open}>

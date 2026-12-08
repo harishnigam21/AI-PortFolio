@@ -5,6 +5,7 @@ import type { Portfolio } from "../../../backend/src/portfolio-data";
 import { projectLink } from "../services/project-link";
 import { githubRepository } from "../services/github";
 import ReadmeModal from "./ReadmeModal";
+import LoadingImage from "./LoadingImage";
 
 export default function ProjectCard({ proj }: { proj: Portfolio["projects"]["MERN"][number] }) {
   const [openReadme, setOpenReadme] = useState(false);
@@ -14,9 +15,7 @@ export default function ProjectCard({ proj }: { proj: Portfolio["projects"]["MER
   return (
     <>
       <article className="portfolio-card project-card">
-        <div className="project-image">
-          <img src={portfolioImage(proj.image)} alt="" loading="lazy" />
-        </div>
+        <LoadingImage className="project-image" src={portfolioImage(proj.image)} alt="" loading="lazy" />
         <div className="project-card-body">
           <h3>{proj.title}</h3>
           <button className="project-details-toggle" type="button" popoverTarget={detailsId}
