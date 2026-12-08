@@ -1,48 +1,30 @@
-interface heroInfoType {
-  info: {
-    name: string;
-    title: string;
-    description: string[];
-    tagline: string;
-  };
-  img: string;
-}
-export default function Hero({ info, img }: heroInfoType) {
+﻿import type { Portfolio } from "../../../backend/src/portfolio-data";
+
+export default function Hero({ info, img }: { info: Portfolio["about"]; img: string }) {
+  const [role, ...specialties] = info.title.split(/\s+[—–-]\s+/);
+  const name = info.name.trim();
+  const lastSpace = name.lastIndexOf(" ");
+
   return (
-    <section
-      id="home"
-      className="min-h-screen flex items-center bg-linear-to-br from-black via-gray-900 to-black px-6 py-24 md:py-0"
-    >
-      <div className="max-w-7xl mx-auto grid md:grid-cols-2 gap-4 items-center">
-        <div className="space-y-6">
-          <h1 className="text-5xl font-bold">{info.name}</h1>
-
-          <h2 className="text-xl text-blue-500">{info.title}</h2>
-
-          <p className="text-gray-400 max-w-lg">{info.tagline}</p>
-
-          <div className="flex gap-4">
-            <a
-              href="#projects"
-              className="bg-blue-600 px-6 py-3 rounded-lg hover:bg-blue-700 transition"
-            >
-              View Projects
-            </a>
-            <a
-              href="#contact"
-              className="border border-gray-600 px-6 py-3 rounded-lg hover:bg-gray-800 transition"
-            >
-              Contact Me
-            </a>
+    <section id="home" className="portfolio-hero">
+      <div className="site-shell hero-grid">
+        <div className="hero-copy">
+          <p className="hero-role">{role}</p>
+          <h1>
+            {lastSpace === -1 ? name : <>{name.slice(0, lastSpace)} <em>{name.slice(lastSpace + 1)}</em></>}
+          </h1>
+          <p className="hero-tagline">{info.tagline}</p>
+          <div className="hero-actions">
+            <a className="portfolio-button primary-button" href="#projects">View projects <span aria-hidden="true">↘</span></a>
+            <a className="portfolio-button secondary-button" href="#contact">Contact me <span aria-hidden="true">↗</span></a>
           </div>
+          {specialties.length > 0 && <p className="hero-specialties">{specialties.join(" — ").split("|").map((item) => item.trim()).join(" · ")}</p>}
         </div>
-
-        <div className="flex h-full items-center justify-center">
-          <img
-            src={`/${img}`}
-            className="object-cover object-center h-3/4"
-          />
-        </div>
+        <figure className="hero-portrait">
+          <div className="portrait-image">
+            <img src={`/${img}`} alt={`Portrait of ${name}`} fetchPriority="high" />
+          </div>
+        </figure>
       </div>
     </section>
   );

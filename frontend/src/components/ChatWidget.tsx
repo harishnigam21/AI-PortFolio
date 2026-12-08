@@ -1,4 +1,7 @@
+"use client";
+
 import { useState } from "react";
+import { HiOutlineChatBubbleLeftRight } from "react-icons/hi2";
 
 import ChatWindow from "./ChatWindow";
 const ChatWidget = () => {
@@ -10,9 +13,9 @@ const ChatWidget = () => {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-5 right-5 w-14 h-14 rounded-full bg-blue-600 text-white shadow-xl flex items-center justify-center text-xl hover:scale-110 transition cursor-pointer open-ai-chat-btn"
+          type="button" aria-label="Open portfolio chat" className="chat-launcher"
         >
-          💬
+          <HiOutlineChatBubbleLeftRight aria-hidden="true" />
         </button>
       )}
 

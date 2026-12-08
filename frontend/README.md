@@ -4,14 +4,14 @@ Use Node.js 22.12 or newer. Run each service from its own directory.
 
 ## Backend
 
-In `backend`, copy `.env.example` to `.env` if you need a new configuration. Set `MONGO_URL`, `DB_NAME`, and `OPENROUTER_API_KEY` for chat and visitor tracking. Keep the existing MongoDB database name to continue using its `chat_logs` and `viewers` collections. Set `FRONTEND_HOST` to the frontend origin.
+In `backend`, copy `.env.example` to `.env` if you need a new configuration. Set `MONGO_URL` and `DB_NAME` for portfolio storage, chat logs, and visitor tracking. Set `OPENROUTER_API_KEY` for chat and `FRONTEND_HOST` to the frontend origin. Keep the existing database name to retain the `chat_logs` and `viewers` collections.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-The API listens on port 8000 by default. It serves `GET /`, `POST /api/chat`, and `POST /new_user`.
+The API listens on port 8000 by default. It serves `GET /`, `GET /api/portfolio`, `POST /api/chat`, and `POST /new_user`. On the first portfolio request, the backend initializes the `portfolio` collection with the `main` document using `backend/src/portfolio-data.ts`. The API serves the document's `data` field. Existing documents take precedence over the seed.
 
 ## Frontend
 
@@ -23,3 +23,5 @@ npm run dev
 ```
 
 Open http://localhost:3000. In either directory, run `npm run build` followed by `npm start` for production.
+
+Next.js fetches the portfolio from the backend on each page request. Set the optional server-only `BACKEND_HOST` if the Next.js server reaches the backend at a different URL from the browser. Start the backend before opening the portfolio.

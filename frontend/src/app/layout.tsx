@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { themeStorageKey } from "../theme";
 import "../index.css";
+
+const restoreTheme = `try {
+  const theme = localStorage.getItem(${JSON.stringify(themeStorageKey)});
+  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+} catch {}`;
 
 export const metadata: Metadata = {
   title: "Harish Nigam - Full Stack Developer",
@@ -10,7 +16,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: restoreTheme }} />
+      </head>
       <body>{children}</body>
     </html>
   );

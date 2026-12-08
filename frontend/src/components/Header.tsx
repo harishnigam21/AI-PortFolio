@@ -1,106 +1,60 @@
-import { list } from "../assets/myFunc/navlist";
+﻿"use client";
+
 import { useEffect, useRef, useState } from "react";
+import { list } from "../assets/myFunc/navlist";
+import ThemeToggle from "./ThemeToggle";
 
-export default function Header() {
-  const [openNav, setOpenNav] = useState<boolean>(false);
-  const NavRef = useRef<HTMLDivElement>(null);
-  const navRef = useRef<HTMLDivElement>(null);
+export default function Header({ name, image }: { name: string; image: string }) {
+  const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const links = list.filter(({ path }) => path !== "#home" && path !== "#contact");
 
   useEffect(() => {
-    if (!NavRef.current) return;
+    let lastY = Math.max(0, window.scrollY);
 
-    if (openNav) {
-      NavRef.current.classList.add("myNav");
-    } else {
-      NavRef.current.classList.remove("myNav");
-    }
-  }, [openNav]);
-
-  const lastScrollY = useRef(0);
-  useEffect(() => {
-    const handleScroll = () => {
-      if (!navRef.current) return;
-      const currentScrollY = window.scrollY;
-      if (currentScrollY > lastScrollY.current && currentScrollY > 80) {
-        navRef.current.style.transform = "translateY(-100%)";
+    function handleScroll() {
+      const y = Math.max(0, window.scrollY);
+      if (y <= (header.current?.offsetHeight ?? 0)) {
+        setHidden(false);
+      } else if (Math.abs(y - lastY) < 4) {
+        return;
       } else {
-        navRef.current.style.transform = "translateY(0)";
+        setHidden(y > lastY);
       }
-      lastScrollY.current = currentScrollY;
-    };
-    window.addEventListener("scroll", handleScroll);
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-    };
+      lastY = y;
+    }
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   return (
-    <>
-      <header className="fixed top-0 w-full min-[1025px]:hidden py-2 px-4 flex gap-8 items-center justify-between border-b border-b-gray-800 z-40 bg-black backdrop-blur-xl text-white">
-        <div
-          ref={NavRef}
-          className="relative flex flex-col justify-center w-8 h-8 gap-2 cursor-pointer animate-[visibleIn_1s_ease] px-2"
-          onClick={() => setOpenNav(!openNav)}
-        >
-          <p
-            id="first"
-            className="w-8 border-b-4 border-[#2d3382] rounded-r-md transition-all duration-500"
-          ></p>
-          <p
-            id="second"
-            className="w-6 border-b-4 border-[#eaae46] rounded-r-md transition-all duration-500"
-          ></p>
-          <p
-            id="third"
-            className="w-8 border-b-4 border-[#409b55] rounded-r-md transition-all duration-500"
-          ></p>
+    <header ref={header} className="site-header" data-hidden={hidden && !open}>
+      <div className="site-shell header-inner">
+        <a className="brand" href="#home" onClick={() => setOpen(false)}>
+          <img src={`/${image}`} alt="" width={36} height={36} />
+          {name}
+        </a>
+        <nav id="portfolio-navigation" className="site-nav" aria-label="Portfolio" data-open={open}>
+          {links.map(({ id, name, path }) => (
+            <a key={id} href={path} onClick={() => setOpen(false)}>{name}</a>
+          ))}
+          <a className="nav-contact" href="#contact" onClick={() => setOpen(false)}>Contact <span aria-hidden="true">↗</span></a>
+        </nav>
+        <div className="header-actions">
+          <ThemeToggle />
+          <button
+            className="menu-toggle"
+            type="button"
+            aria-expanded={open}
+            aria-controls="portfolio-navigation"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Close" : "Menu"}
+          </button>
         </div>
-        <img
-          className="rounded-full w-16 h-16"
-          src="/preimg.jpeg"
-          alt="proimg"
-        />
-        {openNav && (
-          <article className="fixed top-20 min-h-full left-0 bg-black text-white flex flex-col py-8 px-6 gap-10 rounded-br-xl animate-[fromLeft_0.5s_ease] border-b border-r border-r-gray-800 border-b-gray-500 min-w-48 max-w-fit overflow-y-scroll noscrollbar">
-            {list.map((item, index) => (
-              <a
-                className=" whitespace-nowrap"
-                href={item.path}
-                key={`min/navlist/${index}`}
-              >
-                {item.name}
-              </a>
-            ))}
-          </article>
-        )}
-      </header>
-
-      <header
-        ref={navRef}
-        className="fixed top-0 left-0 hidden min-[1025px]:block w-full z-50 transition-transform duration-500 backdrop-blur-lg bg-black/60 border-b border-gray-800"
-      >
-        <div className="flex justify-between items-center px-6 py-4">
-          <div className="flex gap-4 items-center">
-            <img
-              className="rounded-full w-10 h-10"
-              src="/preimg.jpeg"
-              alt="proimg"
-            />
-            <h1 className="font-bold text-xl tracking-wide">Harish Nigam</h1>
-          </div>
-          <div className="flex gap-8">
-            {list.map((item, index) => (
-              <a
-                key={index}
-                href={item.path}
-                className="hover:text-blue-500 transition"
-              >
-                {item.name}
-              </a>
-            ))}
-          </div>
-        </div>
-      </header>
-    </>
+      </div>
+    </header>
   );
 }

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import ReadmeViewer from "./ReadmeViewer";
 import { fetchReadme } from "../services/github";
+import { projectLink } from "../services/project-link";
 
 type Props = {
   repo: string | null;
@@ -36,7 +37,7 @@ export default function ReadmeModal({ repo, isOpen, onClose }: Props) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center">
+    <div className="readme-dialog fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center">
       <div className="w-[95%] h-[92%] bg-[#0d1117] rounded-2xl border border-gray-800 flex flex-col overflow-hidden shadow-2xl">
         {/* 🔥 HEADER */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-800 bg-[#161b22]">
@@ -49,14 +50,17 @@ export default function ReadmeModal({ repo, isOpen, onClose }: Props) {
 
           <div className="flex items-center gap-3">
             <a
-              href={`${repo}`}
+              href={projectLink(repo ?? "")}
               target="_blank"
+              rel="noreferrer"
               className="text-sm text-blue-400 hover:underline"
             >
               View on GitHub
             </a>
 
             <button
+              type="button"
+              aria-label="Close project details"
               onClick={onClose}
               className="text-gray-400 hover:text-white text-lg"
             >
@@ -66,7 +70,7 @@ export default function ReadmeModal({ repo, isOpen, onClose }: Props) {
         </div>
 
         {/* 🔥 CONTENT */}
-        <div className="flex justify-center-safe overflow-y-auto px-4 py-8">
+        <div className="flex min-h-0 flex-1 justify-center-safe overflow-y-auto overscroll-contain px-4 py-8">
           {loading ? (
             <div className="animate-pulse space-y-4 w-full">
               <div className="h-6 bg-gray-700 rounded w-1/3" />

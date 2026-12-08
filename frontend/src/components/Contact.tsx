@@ -1,40 +1,46 @@
-import type { IconType } from "react-icons";
+import { MdEmail } from "react-icons/md";
+import { SiRefinedgithub } from "react-icons/si";
+import { TfiLinkedin } from "react-icons/tfi";
+import type { Portfolio } from "../../../backend/src/portfolio-data";
+
+const contactIcons = {
+  email: MdEmail,
+  github: SiRefinedgithub,
+  linkedin: TfiLinkedin,
+};
+
 interface ContactProps {
-  info: {
-    description: string;
-    phone: string[];
-    email: string;
-    website: string;
-    address: string;
-    googlemapIframe: string;
-    links: { name: string; icon: IconType; link: string }[];
-  };
+  info: Portfolio["contact"];
 }
 export default function Contact({ info }: ContactProps) {
   return (
     <section
       id="contact"
-      className="py-24 px-6 bg-gray-950 bg-linear-to-b from-black via-gray-900 to-black"
+      className="portfolio-section contact-section"
     >
       <div className="max-w-4xl mx-auto text-center space-y-6">
-        <h2 className="text-3xl md:text-4xl font-medium">Contact Me</h2>
+        <h2 className="section-heading">Contact Me</h2>
 
-        <p className="text-gray-400 lg:text-xl">{info.description}</p>
+        <p className="portfolio-muted lg:text-xl">{info.description}</p>
         <div className="flex gap-4 justify-center">
-          {info.links.map((item, index) => (
-            <a
-              key={`contact/icon/${index}`}
-              className="flex items-center aspect-square rounded-full p-3 bg-black/90"
-              href={item.link}
-              target="_blank"
-            >
-              <item.icon className="text-3xl" />
-            </a>
-          ))}
+          {info.links.map((item) => {
+            const Icon = contactIcons[item.icon];
+            return (
+              <a
+                key={item.link}
+                aria-label={item.name}
+                className="contact-icon"
+                href={item.link}
+                target="_blank"
+              >
+                <Icon className="text-3xl" />
+              </a>
+            );
+          })}
         </div>
 
         <div className="space-y-2">
-          <p>Email: {info.email}</p>
+          <p><a className="contact-email" href={`mailto:${info.email}`}>{info.email}</a></p>
           <div className="flex flex-wrap items-center gap-2 justify-center">
             Phone:{" "}
             {info.phone.map((item, index) => (

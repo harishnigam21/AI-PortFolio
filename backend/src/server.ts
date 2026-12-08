@@ -3,6 +3,7 @@ import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
 import { MongoClient } from "mongodb";
 import { getAiResponse, type Message } from "./openrouter.js";
+import { getPortfolio } from "./portfolio-store.js";
 
 const { MONGO_URL, DB_NAME, FRONTEND_HOST, PORT } = process.env;
 if (!MONGO_URL || !DB_NAME) throw new Error("MONGO_URL and DB_NAME are required");
@@ -15,6 +16,10 @@ app.use(express.json({ limit: "1mb" }));
 
 app.get("/", (_request, response) => {
   response.json({ message: "PortFolio Backend is running" });
+});
+
+app.get("/api/portfolio", async (_request, response) => {
+  response.json(await getPortfolio(db));
 });
 
 function isMessage(value: unknown): value is Message {

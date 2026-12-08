@@ -1,4 +1,6 @@
-import { useState } from "react";
+"use client";
+
+import { useEffect, useState } from "react";
 
 interface AboutProps {
   info: {
@@ -10,20 +12,33 @@ interface AboutProps {
 }
 export default function About({ info }: AboutProps) {
   const [more, setMore] = useState(false);
+  const [greeting, setGreeting] = useState("");
+
+  useEffect(() => {
+    const hour = new Date().getHours();
+    const greeting = hour >= 4 && hour < 12 ? "Good Morning"
+      : hour >= 12 && hour < 16 ? "Good Afternoon"
+      : hour >= 16 && hour < 22 ? "Good Evening"
+      : "Welcome";
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setGreeting(greeting);
+  }, []);
+
+  const introduction = greeting ? `Hello! ${greeting}, ` : "Hello! ";
   return (
     <section
       id="about"
-      className="py-24 px-6 min-h-screen bg-linear-to-tr from-black via-gray-900 to-black"
+      className="portfolio-section about-section"
     >
       <div className="max-w-5xl mx-auto space-y-8">
-        <h2 className="text-3xl md:text-4xl font-medium text-center">
+        <h2 className="section-heading">
           About Me
         </h2>
 
         <div className="min-[480px]:hidden flex flex-col gap-8">
           {info.description.slice(0, 2).map((para, index) => (
-            <p key={index} className="text-gray-300 leading-relaxed lg:text-xl">
-              {para}
+            <p key={index} className="portfolio-muted leading-relaxed lg:text-xl">
+              {index === 0 && introduction}{para}
             </p>
           ))}
 
@@ -31,22 +46,22 @@ export default function About({ info }: AboutProps) {
             info.description.slice(2).map((para, index) => (
               <p
                 key={index}
-                className="text-gray-300 leading-relaxed lg:text-xl"
+                className="portfolio-muted leading-relaxed lg:text-xl"
               >
                 {para}
               </p>
             ))}
 
           {info.description.length > 2 && (
-            <strong onClick={() => setMore(!more)}>
-              Show {more ? "less" : "more"} ----
-            </strong>
+            <button type="button" className="text-action" aria-expanded={more} onClick={() => setMore(!more)}>
+              Show {more ? "less" : "more"}
+            </button>
           )}
         </div>
         <div className="hidden min-[480px]:flex flex-col gap-8">
           {info.description.map((para, index) => (
-            <p key={index} className="text-gray-300 leading-relaxed lg:text-xl">
-              {para}
+            <p key={index} className="portfolio-muted leading-relaxed lg:text-xl">
+              {index === 0 && introduction}{para}
             </p>
           ))}
         </div>

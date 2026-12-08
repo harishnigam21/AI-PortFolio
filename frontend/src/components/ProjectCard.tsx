@@ -1,57 +1,49 @@
-import { useState } from "react";
+﻿import { useId, useState } from "react";
+import { HiChevronDown } from "react-icons/hi2";
+import type { Portfolio } from "../../../backend/src/portfolio-data";
+import { projectLink } from "../services/project-link";
 import ReadmeModal from "./ReadmeModal";
-interface Project {
-  link: string;
-  githubLink?: string;
-  image: string;
-  title: string;
-  short: string;
-  long: string;
-  tech: string;
-}
-interface CardProps {
-  proj: Project;
-}
-export default function ProjectCard({ proj }: CardProps) {
-  const [open, setOpen] = useState(false);
+
+export default function ProjectCard({ proj }: { proj: Portfolio["projects"]["MERN"][number] }) {
+  const [openReadme, setOpenReadme] = useState(false);
+  const detailsId = useId();
 
   return (
-    <div className="bg-gray-900 flex flex-col border min-w-60 max-w-60 md:min-w-100 md:max-w-100 border-gray-800 p-6 rounded-xl shadow-lg hover:shadow-blue-900 transition">
-      <a href={proj.link} target="_blank">
-        <img
-          src={`/${proj.image}`}
-          className="rounded-lg mb-4"
-        />
-      </a>
-
-      <h3 className="text-xl font-semibold mb-2 line-clamp-1">{proj.title}</h3>
-      <div className="flex flex-col grow">
-        <p className="text-gray-400 text-sm mb-3 line-clamp-3">{proj.short}</p>
-
-        <p className="text-xs text-gray-500 mb-4 line-clamp-2">
-          <strong>Tech:</strong> {proj.tech}
-        </p>
+    <>
+      <article className="portfolio-card project-card">
+        <div className="project-image">
+          <img src={`/${proj.image}`} alt="" loading="lazy" />
+        </div>
+        <div className="project-card-body">
+          <h3>{proj.title}</h3>
+          <button className="project-details-toggle" type="button" popoverTarget={detailsId}
+            aria-label={`Details for ${proj.title}`}>
+            Details <HiChevronDown aria-hidden="true" />
+          </button>
+        </div>
+      </article>
+      <div id={detailsId} className="project-details" popover="auto" role="region"
+        aria-label={`Details for ${proj.title}`}>
+        <div className="project-details-scroll" tabIndex={0} role="region" aria-label="Description and tech stack">
+          <p>{proj.short}</p>
+          {proj.long && <p className="project-description">{proj.long}</p>}
+          {proj.tech && <p className="project-tech"><strong>Tech stack</strong> {proj.tech}</p>}
+        </div>
+        <div className="project-links">
+          <a href={projectLink(proj.link)} target="_blank" rel="noreferrer">Visit project <span aria-hidden="true">&#8599;</span></a>
+          {proj.githubLink && (
+            <button type="button" onClick={(event) => {
+              event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+              setOpenReadme(true);
+            }}>
+              View README <span aria-hidden="true">&#8594;</span>
+            </button>
+          )}
+        </div>
       </div>
-
-      <p
-        className="text-blue-500 text-sm hover:underline cursor-pointer"
-        onClick={() => {
-          if (proj.githubLink) {
-            setOpen(true);
-          }
-        }}
-      >
-        Read More →
-      </p>
-      {proj?.githubLink ? (
-        <ReadmeModal
-          repo={proj.githubLink || null}
-          isOpen={open}
-          onClose={() => setOpen(false)}
-        />
-      ) : (
-        <></>
+      {proj.githubLink && (
+        <ReadmeModal repo={proj.githubLink} isOpen={openReadme} onClose={() => setOpenReadme(false)} />
       )}
-    </div>
+    </>
   );
 }

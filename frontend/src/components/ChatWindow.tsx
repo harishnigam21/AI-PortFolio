@@ -46,7 +46,7 @@ export default function ChatWindow({ setIsOpen }: ChatWindowProps) {
     }
   };
   return (
-    <div className="fixed bottom-5 right-5 max-w-96 h-125 bg-gray-900 text-white rounded-2xl shadow-2xl flex flex-col animate-fadeIn">
+    <div className="chat-panel flex flex-col animate-fadeIn">
       {/* Header */}
       <div className="p-4 border-b border-gray-700 flex justify-between items-center">
         <span className="font-semibold">Chat with Harish 👋</span>
@@ -91,7 +91,7 @@ export default function ChatWindow({ setIsOpen }: ChatWindowProps) {
       {/* Input */}
       <div className="p-3 border-t border-gray-700 flex gap-2">
         <input
-          className="flex-1 bg-gray-800 rounded-lg px-3 py-2 text-sm outline-none"
+          className="min-w-0 flex-1 bg-gray-800 rounded-lg px-3 py-2 text-sm outline-none"
           placeholder="Ask about my skills..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -102,7 +102,7 @@ export default function ChatWindow({ setIsOpen }: ChatWindowProps) {
         <button
           onClick={handleSend}
           disabled={loading}
-          className="bg-blue-600 px-4 rounded-lg text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          className="chat-send px-4 rounded-lg text-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Send
         </button>

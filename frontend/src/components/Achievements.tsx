@@ -1,3 +1,5 @@
+"use client";
+
 import { useState } from "react";
 
 interface Certificate {
@@ -16,32 +18,32 @@ export default function Achievements({ info }: AchievementsProps) {
   return (
     <section
       id="achievements"
-      className="py-24 px-6 bg-black flex flex-col gap-8 min-h-screen bg-linear-to-tr from-black via-gray-900 to-black"
+      className="portfolio-section achievements-section"
     >
       <div className="max-w-6xl mx-auto space-y-8">
-        <h2 className="text-3xl md:text-4xl font-medium text-center">
+        <h2 className="section-heading">
           Achievements
         </h2>
 
         <div className="min-[480px]:hidden">
-          <span className="text-gray-400 text-center lg:text-xl">
+          <span className="portfolio-muted text-center lg:text-xl">
             {info.description.slice(0, 50)}
           </span>
 
           {more && (
-            <span className="text-gray-400 text-center lg:text-xl">
+            <span className="portfolio-muted text-center lg:text-xl">
               {info.description.slice(50)}
             </span>
           )}
 
           {info.description.length > 2 && (
-            <strong className="px-2" onClick={() => setMore(!more)}>
+            <button type="button" className="text-action" aria-expanded={more} onClick={() => setMore(!more)}>
               {more ? "less" : "more"}...
-            </strong>
+            </button>
           )}
         </div>
         <div className="hidden min-[480px]:block">
-          <span className="text-gray-400 text-center lg:text-xl">
+          <span className="portfolio-muted text-center lg:text-xl">
             {info.description}
           </span>
         </div>
@@ -50,7 +52,7 @@ export default function Achievements({ info }: AchievementsProps) {
           {info.certificate.map((cert) => (
             <div
               key={cert.id}
-              className="bg-gray-900 border border-gray-800 p-4 rounded-lg hover:scale-105 transition"
+              className="portfolio-card p-4"
             >
               <img
                 src={`/certificates/${cert.image}`}
