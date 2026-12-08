@@ -3,7 +3,7 @@ import type { Portfolio } from "../../../backend/src/portfolio-data";
 export function backendUrl(path: string) {
   const backendHost = process.env.BACKEND_HOST
     || process.env.NEXT_PUBLIC_BACKEND_HOST
-    || "http://localhost:8000";
+    || "http://localhost:5000";
   return `${backendHost.replace(/\/+$/, "")}${path}`;
 }
 

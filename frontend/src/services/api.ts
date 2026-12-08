@@ -1,7 +1,7 @@
 import axios from "axios";
 import type { Message } from "../types/chat";
 
-export const backendHost = process.env.NEXT_PUBLIC_BACKEND_HOST || "http://localhost:8000";
+export const backendHost = process.env.NEXT_PUBLIC_BACKEND_HOST || "http://localhost:5000";
 
 const API = axios.create({
   baseURL: backendHost,

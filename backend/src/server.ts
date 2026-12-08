@@ -96,7 +96,7 @@ const handleError: ErrorRequestHandler = (error, _request, response, next) => {
 
 app.use(handleError);
 
-const port = Number(PORT || 8000);
+const port = Number(PORT || 5000);
 const server = app.listen(port, () => console.info(`Portfolio API listening on port ${port}`));
 
 function shutdown() {
