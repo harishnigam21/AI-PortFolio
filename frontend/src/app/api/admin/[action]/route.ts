@@ -14,6 +14,16 @@ function sameOrigin(request: NextRequest) {
   if (!origin) return false;
   try {
     const url = new URL(origin);
+    if (origin !== url.origin || (url.protocol !== "http:" && url.protocol !== "https:")) return false;
+
+    // A reverse proxy can expose a different origin from the one Next.js sees.
+    const publicOrigin = process.env.FRONTEND_HOST?.trim();
+    if (publicOrigin) {
+      const configured = new URL(publicOrigin);
+      return (configured.protocol === "http:" || configured.protocol === "https:")
+        && url.origin === configured.origin;
+    }
+
     return url.host === request.headers.get("host") && url.protocol === request.nextUrl.protocol;
   } catch {
     return false;
