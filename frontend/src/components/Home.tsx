@@ -10,6 +10,7 @@ import Project from "./Project";
 import Achievements from "./Achievements";
 import Contact from "./Contact";
 import ScrollReveal from "./ScrollReveal";
+import SectionNavigation from "./SectionNavigation";
 
 export default function Home({ portfolioData }: { portfolioData: Portfolio }) {
   return (
@@ -28,6 +29,7 @@ export default function Home({ portfolioData }: { portfolioData: Portfolio }) {
       {/* AI Chat */}
       <ChatWidget />
       <ScrollReveal />
+      <SectionNavigation />
     </div>
   );
 }

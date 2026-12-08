@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { HiArrowsPointingOut, HiXMark } from "react-icons/hi2";
+import CardSlider from "./CardSlider";
 
 interface Certificate {
   id: number;
@@ -15,6 +17,14 @@ interface AchievementsProps {
 }
 export default function Achievements({ info }: AchievementsProps) {
   const [more, setMore] = useState(false);
+  const [certificate, setCertificate] = useState<Certificate | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const dialogTitle = useId();
+
+  useEffect(() => {
+    if (certificate && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [certificate]);
+
   return (
     <section
       id="achievements"
@@ -36,7 +46,7 @@ export default function Achievements({ info }: AchievementsProps) {
             </span>
           )}
 
-          {info.description.length > 2 && (
+          {info.description.length > 50 && (
             <button type="button" className="text-action" aria-expanded={more} onClick={() => setMore(!more)}>
               {more ? "less" : "more"}...
             </button>
@@ -48,21 +58,50 @@ export default function Achievements({ info }: AchievementsProps) {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-3 gap-8">
+        <CardSlider itemName="certificate" className="certificate-slider">
           {info.certificate.map((cert) => (
-            <div
+            <button
               key={cert.id}
-              className="portfolio-card p-4"
+              type="button"
+              className="portfolio-card certificate-preview"
+              aria-label={`Expand certificate for ${cert.name}`}
+              aria-haspopup="dialog"
+              onClick={() => setCertificate(cert)}
             >
               <img
                 src={`/certificates/${cert.image}`}
                 className="rounded-lg"
+                alt=""
+                loading="lazy"
               />
-              <p className="mt-3 text-center">{cert.name}</p>
-            </div>
+              <span className="certificate-caption">
+                {cert.name} <HiArrowsPointingOut aria-hidden="true" />
+              </span>
+            </button>
           ))}
-        </div>
+        </CardSlider>
       </div>
+      <dialog ref={dialog} className="certificate-dialog" aria-labelledby={dialogTitle}
+        onClose={() => setCertificate(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}>
+        <div className="certificate-dialog-panel">
+          <div className="certificate-dialog-bar">
+            <h3 id={dialogTitle}>{certificate?.name}</h3>
+            <button type="button" aria-label="Close certificate" onClick={() => dialog.current?.close()}>
+              <HiXMark aria-hidden="true" />
+            </button>
+          </div>
+          {certificate && (
+            <>
+              <img src={`/certificates/${certificate.image}`} alt={`${certificate.name} certificate`} />
+              <a className="text-action certificate-original" href={`/certificates/${certificate.image}`}
+                target="_blank" rel="noreferrer">Open original &#8599;</a>
+            </>
+          )}
+        </div>
+      </dialog>
     </section>
   );
 }

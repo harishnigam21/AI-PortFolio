@@ -1,4 +1,6 @@
 import { MdEmail } from "react-icons/md";
+import { FaWhatsapp } from "react-icons/fa";
+import { HiOutlinePhone } from "react-icons/hi2";
 import { SiRefinedgithub } from "react-icons/si";
 import { TfiLinkedin } from "react-icons/tfi";
 import type { Portfolio } from "../../../backend/src/portfolio-data";
@@ -41,15 +43,23 @@ export default function Contact({ info }: ContactProps) {
 
         <div className="space-y-2">
           <p><a className="contact-email" href={`mailto:${info.email}`}>{info.email}</a></p>
-          <div className="flex flex-wrap items-center gap-2 justify-center">
-            Phone:{" "}
-            {info.phone.map((item, index) => (
-              <div key={`phone_number_${index}`} className="flex flex-nowrap gap-2">
-                <span>{item}</span>
-                {index != info.phone.length-1 && <span>,</span>}
-              </div>
-            ))}
-          </div>
+          <ul className="contact-phones" aria-label="Phone numbers">
+            {info.phone.map((number) => {
+              const digits = number.replace(/\D/g, "");
+              const callingNumber = number.trim().startsWith("+") ? `+${digits}` : digits;
+              return (
+                <li key={number} className="contact-phone">
+                  <a href={`tel:${callingNumber}`} aria-label={`Call ${number}`}>
+                    <HiOutlinePhone aria-hidden="true" /> {number}
+                  </a>
+                  <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer"
+                    aria-label={`Chat on WhatsApp at ${number}`}>
+                    <FaWhatsapp aria-hidden="true" /> WhatsApp
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
           <p>Address: {info.address}</p>
         </div>
       </div>
