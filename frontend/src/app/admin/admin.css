@@ -95,11 +95,9 @@
 .admin-item-actions, .admin-image-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
 .admin-small { display: inline-flex; align-items: center; min-height: 2.1rem; padding: .3rem .55rem; border: 1px solid var(--line); border-radius: .35rem; font-size: .8rem; font-weight: 650; }
 .admin-small:hover { background: var(--linen); }
-.admin-small:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
-.admin-small:has(input:disabled), .admin-dashboard button:disabled, .admin-login button:disabled { opacity: .5; cursor: default; }
+.admin-dashboard button:disabled, .admin-login button:disabled { opacity: .5; cursor: default; }
 .admin-remove { color: var(--accent); margin-inline-start: auto; }
 .admin-image-tools img { width: auto; max-width: 9rem; max-height: 5rem; object-fit: contain; border-radius: .25rem; background: var(--linen); }
-.admin-image-tools label:not(:has(input:disabled)) { cursor: pointer; }
 .admin-analytics, .admin-metrics { display: grid; gap: 1rem; }
 .admin-analytics-heading { margin-bottom: .75rem; }
 .admin-refresh svg { width: 1.25rem; height: 1.25rem; }

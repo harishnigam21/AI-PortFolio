@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { portfolioImage } from "../../services/portfolio-image";
 import { newItem, objectValue, type Field } from "./editor-fields";
 
@@ -46,6 +46,7 @@ export default function PortfolioEditor({ fields, value, path = [], ...actions }
 function FieldEditor({ field, value, path, onChange, onUpload, uploadsEnabled }:
   Omit<EditorProps, "fields" | "path"> & { field: Field; path: Path }) {
   const id = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
   const set = (next: unknown) => onChange(path, next);
   const current = typeof value === "string" ? value : "";
   if (field.kind === "id") return null;
@@ -110,16 +111,17 @@ function FieldEditor({ field, value, path, onChange, onUpload, uploadsEnabled }:
       {field.kind === "image" && (
         <div className="admin-image-tools">
           {preview && <img src={preview} alt={`${field.label} preview`} loading="lazy" />}
-          <label className="admin-small">
+          <button type="button" className="admin-small" aria-label={`Upload image for ${field.label.toLowerCase()}`}
+            disabled={!uploadsEnabled} onClick={() => fileInput.current?.click()}>
             Upload image
-            <input className="sr-only" aria-label={`Upload ${field.label.toLowerCase()}`} type="file"
-              disabled={!uploadsEnabled} accept="image/jpeg,image/png,image/webp,image/gif"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) onUpload(path, file);
-                event.currentTarget.value = "";
-              }} />
-          </label>
+          </button>
+          <input ref={fileInput} type="file" hidden
+            disabled={!uploadsEnabled} accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) onUpload(path, file);
+            }} />
         </div>
       )}
     </div>
