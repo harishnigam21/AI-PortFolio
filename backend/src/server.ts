@@ -6,6 +6,7 @@ import { getAiResponse, type Message } from "./openrouter.js";
 import { getPortfolio } from "./portfolio-store.js";
 import { buildResume } from "./resume-content.js";
 import { generateResumePdf } from "./resume-pdf.js";
+import { createAdminRouter } from "./admin.js";
 
 const { MONGO_URL, DB_NAME, FRONTEND_HOST, PORT } = process.env;
 if (!MONGO_URL || !DB_NAME) throw new Error("MONGO_URL and DB_NAME are required");
@@ -15,6 +16,7 @@ const db = client.db(DB_NAME);
 const app = express();
 app.use(cors({ origin: FRONTEND_HOST || "http://localhost:3000", credentials: true }));
 app.use(express.json({ limit: "1mb" }));
+app.use("/api/admin", createAdminRouter(db, FRONTEND_HOST || "http://localhost:3000"));
 
 app.get("/", (_request, response) => {
   response.json({ message: "PortFolio Backend is running" });

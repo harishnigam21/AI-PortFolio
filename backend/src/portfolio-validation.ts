@@ -16,8 +16,9 @@ const link = z.string().max(2_048).refine((value) => value === "" || value === "
 const asset = z.string().max(2_048).refine((value) =>
   value === "" || webUrl(value) || (/^\/?[\w /.-]+$/.test(value) && !value.startsWith("//") && !value.split("/").includes("..")),
   "Use an image URL or a local image path");
+const optional = <T extends z.ZodType>(field: T) => field.nullish().transform((value) => value ?? undefined);
 const project = z.object({
-  title: text.min(1), short: text, long: text, tech: text, image: asset, link, githubLink: link.optional(), featured: z.boolean().optional(),
+  title: text.min(1), short: text, long: text, tech: text, image: asset, link, githubLink: optional(link), featured: optional(z.boolean()),
 });
 
 export const portfolioSchema = z.object({
@@ -36,11 +37,11 @@ export const portfolioSchema = z.object({
   workedOn: list(z.object({ id, image: asset, link })),
   achievements: z.object({
     description: text,
-    certificate: list(z.object({ id, name: text.min(1), issuer: text.optional(), image: asset.optional() })),
+    certificate: list(z.object({ id, name: text.min(1), issuer: optional(text), image: optional(asset) })),
   }),
   contact: z.object({
-    description: text, phone: list(text), email: z.email(), website: link, portfolioUrl: link.optional(),
-    location: text.optional(), address: text, googlemapIframe: link,
+    description: text, phone: list(text), email: z.email(), website: link, portfolioUrl: optional(link),
+    location: optional(text), address: text, googlemapIframe: link,
     links: list(z.object({
       name: text, icon: z.enum(["email", "github", "linkedin", "hackerrank"]),
       link: z.string().max(2_048).refine((value) => webUrl(value) || /^mailto:[^\s]+@[^\s]+$/.test(value), "Use a web URL or mailto link"),

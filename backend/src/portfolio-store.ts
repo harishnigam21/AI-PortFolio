@@ -47,7 +47,9 @@ export async function getPortfolio(db: Db): Promise<Portfolio> {
 
 export async function savePortfolio(db: Db, data: Portfolio, revision: number) {
   const result = await db.collection<PortfolioDocument>("portfolio").updateOne(
-    { ...portfolioId, schemaVersion, revision: revision === 0 ? { $in: [0, null] } : revision },
+    revision === 0
+      ? { ...portfolioId, schemaVersion, $or: [{ revision: 0 }, { revision: { $exists: false } }] }
+      : { ...portfolioId, schemaVersion, revision },
     { $set: { data }, $inc: { revision: 1 } },
   );
   return result.matchedCount === 1;
