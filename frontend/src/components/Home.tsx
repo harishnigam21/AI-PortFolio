@@ -1,15 +1,17 @@
+"use client";
+
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useState, useEffect } from "react";
-import ChatWidget from "../components/ChatWidget";
-import Header from "../components/Header";
-import Hero from "../components/Hero";
-import About from "../components/About";
-import Education from "../components/Education";
-import Experience from "../components/Experience";
-import WorkedOn from "../components/WorkedOn";
-import Project from "../components/Project";
-import Achievements from "../components/Achievements";
-import Contact from "../components/Contact";
+import ChatWidget from "./ChatWidget";
+import Header from "./Header";
+import Hero from "./Hero";
+import About from "./About";
+import Education from "./Education";
+import Experience from "./Experience";
+import WorkedOn from "./WorkedOn";
+import Project from "./Project";
+import Achievements from "./Achievements";
+import Contact from "./Contact";
 import type { IconType } from "react-icons";
 import { MdEmail } from "react-icons/md";
 import { SiRefinedgithub } from "react-icons/si";
@@ -452,14 +454,13 @@ With structured templates, reusable components, and integrated frontend plugins,
     },
   };
 
-  const time = parseInt(new Date().toTimeString().slice(0, 2));
-
   useEffect(() => {
+    const time = new Date().getHours();
     if (time >= 4 && time < 12) setGreet("Good Morning");
     else if (time >= 12 && time < 16) setGreet("Good Afternoon");
     else if (time >= 16 && time < 22) setGreet("Good Evening");
     else setGreet("Welcome");
-  }, [time]);
+  }, []);
 
   // useEffect(() => {
   //   const interval = setInterval(() => {

@@ -19,7 +19,7 @@ export default function ProjectCard({ proj }: CardProps) {
     <div className="bg-gray-900 flex flex-col border min-w-60 max-w-60 md:min-w-100 md:max-w-100 border-gray-800 p-6 rounded-xl shadow-lg hover:shadow-blue-900 transition">
       <a href={proj.link} target="_blank">
         <img
-          src={`${import.meta.env.VITE_FRONTEND_HOST}/${proj.image}`}
+          src={`/${proj.image}`}
           className="rounded-lg mb-4"
         />
       </a>

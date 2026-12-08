@@ -53,7 +53,7 @@ export default function Achievements({ info }: AchievementsProps) {
               className="bg-gray-900 border border-gray-800 p-4 rounded-lg hover:scale-105 transition"
             >
               <img
-                src={`${import.meta.env.VITE_FRONTEND_HOST}/certificates/${cert.image}`}
+                src={`/certificates/${cert.image}`}
                 className="rounded-lg"
               />
               <p className="mt-3 text-center">{cert.name}</p>

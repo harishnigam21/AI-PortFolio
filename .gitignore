@@ -1,5 +1,5 @@
 # ==============================
-# FRONTEND (React + Vite + TS)
+# FRONTEND (Next.js + TypeScript)
 # ==============================
 
 frontend/node_modules/
@@ -8,8 +8,10 @@ frontend/.env
 frontend/.env.local
 frontend/.env.*
 
-# Vite cache
-frontend/.vite/
+frontend/.next/
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
+!frontend/.env.example
 
 # Logs
 frontend/npm-debug.log*
@@ -17,12 +19,13 @@ frontend/yarn-debug.log*
 frontend/yarn-error.log*
 
 # ==============================
-# BACKEND (Python + FastAPI)
+# BACKEND (Node.js + TypeScript)
 # ==============================
 
-backend/venv/
-backend/__pycache__/
-backend/*.pyc
+backend/node_modules/
+backend/dist/
+backend/.env.*
+!backend/.env.example
 backend/.env
 
 # Python cache

@@ -1,5 +1,5 @@
 import React from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type ExtraProps } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 export default function ReadmeViewer({ content }: { content: string }) {
   return (
@@ -68,11 +68,9 @@ export default function ReadmeViewer({ content }: { content: string }) {
               (child) => typeof child === "object",
             );
 
-            const isImage = (child: any) => {
-              return (
-                child?.type === "img" || child?.props?.node?.tagName === "img"
-              );
-            };
+            const isImage = (child: React.ReactNode) =>
+              React.isValidElement<ExtraProps>(child)
+              && (child.type === "img" || child.props.node?.tagName === "img");
 
             const allImages = elements.length > 0 && elements.every(isImage);
 

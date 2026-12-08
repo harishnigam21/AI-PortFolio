@@ -39,7 +39,7 @@ export default function Hero({ info, img }: heroInfoType) {
 
         <div className="flex h-full items-center justify-center">
           <img
-            src={`${import.meta.env.VITE_FRONTEND_HOST}/${img}`}
+            src={`/${img}`}
             className="object-cover object-center h-3/4"
           />
         </div>

@@ -1,8 +1,10 @@
 import axios from "axios";
 import type { Message } from "../types/chat";
 
+export const backendHost = process.env.NEXT_PUBLIC_BACKEND_HOST || "http://localhost:8000";
+
 const API = axios.create({
-  baseURL: `${import.meta.env.VITE_BACKEND_HOST}`,
+  baseURL: backendHost,
 });
 
 export const sendMessage = async (messages: Message[]) => {

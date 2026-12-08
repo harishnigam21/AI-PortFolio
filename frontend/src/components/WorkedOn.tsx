@@ -21,7 +21,7 @@ export default function WorkedOn({ info }: WorkedOnProps) {
               className="bg-gray-900 border border-gray-800 overflow-hidden rounded-lg hover:scale-105 transition"
             >
               <img
-                src={`${import.meta.env.VITE_FRONTEND_HOST}/workedOn/${item.image}.webp`}
+                src={`/workedOn/${item.image}.webp`}
                 className="w-full object-contain"
               />
             </a>

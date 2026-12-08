@@ -1,0 +1,85 @@
+import "dotenv/config";
+import cors from "cors";
+import express, { type ErrorRequestHandler } from "express";
+import { MongoClient } from "mongodb";
+import { getAiResponse, type Message } from "./openrouter.js";
+
+const { MONGO_URL, DB_NAME, FRONTEND_HOST, PORT } = process.env;
+if (!MONGO_URL || !DB_NAME) throw new Error("MONGO_URL and DB_NAME are required");
+
+const client = new MongoClient(MONGO_URL);
+const db = client.db(DB_NAME);
+const app = express();
+app.use(cors({ origin: FRONTEND_HOST || "http://localhost:3000", credentials: true }));
+app.use(express.json({ limit: "1mb" }));
+
+app.get("/", (_request, response) => {
+  response.json({ message: "PortFolio Backend is running" });
+});
+
+function isMessage(value: unknown): value is Message {
+  if (typeof value !== "object" || value === null) return false;
+  return "role" in value && typeof value.role === "string"
+    && "content" in value && typeof value.content === "string";
+}
+
+app.post("/api/chat", async (request, response) => {
+  const input: unknown = request.body?.messages;
+  if (!Array.isArray(input) || !input.every(isMessage)) {
+    response.status(422).json({ detail: "messages must be an array of objects with string role and content" });
+    return;
+  }
+
+  const messages = input.map(({ role, content }) => ({ role, content }));
+  let reply: string;
+  try {
+    reply = await getAiResponse(messages);
+  } catch (error) {
+    console.error("Chat provider request failed", error);
+    response.status(502).json({ detail: "Unable to generate a chat reply" });
+    return;
+  }
+
+  const result = await db.collection("chat_logs").insertOne({
+    messages,
+    ai_response: reply,
+    created_at: new Date(),
+  });
+  response.json({ reply, chat_id: result.insertedId.toString() });
+});
+
+app.post("/new_user", async (request, response) => {
+  const ip = request.get("x-forwarded-for")?.split(",")[0].trim() || request.ip;
+  await db.collection("viewers").insertOne({ ip, visited_at: new Date() });
+  response.json({ message: "Viewer captured" });
+});
+
+const handleError: ErrorRequestHandler = (error, _request, response, next) => {
+  if (response.headersSent) {
+    next(error);
+    return;
+  }
+  if (error.status === 400 || error.status === 413) {
+    response.status(error.status).json({ detail: error.status === 400 ? "Invalid JSON" : "Request body too large" });
+    return;
+  }
+  console.error(error);
+  response.status(500).json({ detail: "Internal server error" });
+};
+
+app.use(handleError);
+
+const port = Number(PORT || 8000);
+const server = app.listen(port, () => console.info(`Portfolio API listening on port ${port}`));
+
+function shutdown() {
+  server.close(() => {
+    void client.close().catch((error) => {
+      console.error("Failed to close MongoDB connection", error);
+      process.exitCode = 1;
+    });
+  });
+}
+
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);

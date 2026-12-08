@@ -1,6 +1,4 @@
-# resume_data.py
-
-RESUME_DATA = """
+export const resumeData = `
 Name: Harish Nigam
 Role: Full Stack Developer
 Location: Wazirabad, New Delhi
@@ -54,14 +52,4 @@ Contact:
 - Email: harishnigam21@gmail.com
 - LinkedIn: linkedin.com/in/harishnigam21
 - GitHub: github.com/harishnigam21
-"""
-
-# If you need the structured JSON-like object for a web app:
-EDUCATION_PAYLOAD = {
-    "description": "Education has played a vital role in shaping my technical foundation and problem-solving mindset...",
-    "details": [
-        {"from": "2019–2023", "type": "Graduation", "institute": "Shri G.S. Institute of Technology & Science, Indore", "board": "RGPV, Bhopal", "stream": "CSE"},
-        {"from": "2018–2019", "type": "Senior Secondary (XII)", "institute": "Shri Rajendra Vidya Sanskar Dham, Rajgarh", "board": "CBSE", "stream": "PCM"},
-        {"from": "2017–2018", "type": "Secondary (X)", "institute": "Jawahar Navodaya Vidyalaya, Multhan", "board": "CBSE", "stream": "All Subject"}
-    ]
-}
+`;
