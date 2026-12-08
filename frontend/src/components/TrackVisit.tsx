@@ -10,9 +10,9 @@ export default function TrackVisit() {
     if (localStorage.getItem("visited")) return;
 
     localStorage.setItem("visited", "true");
-    void fetch(`${backendHost}/new_user`, { method: "POST" })
+    void fetch(`${backendHost.replace(/\/+$/, "")}/new_user`, { method: "POST" })
       .then((response) => {
-        if (!response.ok) localStorage.removeItem("visited");
+        if (!response.ok || response.status === 204) localStorage.removeItem("visited");
       })
       .catch(() => localStorage.removeItem("visited"));
   }, []);

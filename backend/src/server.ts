@@ -14,9 +14,10 @@ if (!MONGO_URL || !DB_NAME) throw new Error("MONGO_URL and DB_NAME are required"
 const client = new MongoClient(MONGO_URL);
 const db = client.db(DB_NAME);
 const app = express();
-app.use(cors({ origin: FRONTEND_HOST || "http://localhost:3000", credentials: true }));
+const frontendOrigin = new URL(FRONTEND_HOST?.trim() || "http://localhost:3000").origin;
+app.use(cors({ origin: frontendOrigin, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
-app.use("/api/admin", createAdminRouter(db, FRONTEND_HOST || "http://localhost:3000"));
+app.use("/api/admin", createAdminRouter(db, frontendOrigin));
 
 app.get("/", (_request, response) => {
   response.json({ message: "PortFolio Backend is running" });
@@ -73,11 +74,12 @@ app.post("/new_user", async (request, response) => {
   const origin = request.get("origin");
   const isLocalOrigin = origin && /^https?:\/\/(?:localhost\.?|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i.test(origin);
   const isLoopback = ip && /^(?:::1|(?:::ffff:)?127(?:\.\d{1,3}){3})$/i.test(ip);
-  if (isLocalOrigin || isLoopback) {
+  // A public frontend may reach Express through a loopback reverse proxy.
+  if (isLocalOrigin || (isLoopback && origin !== frontendOrigin)) {
     response.sendStatus(204);
     return;
   }
-  await db.collection("viewers").insertOne({ ip, visited_at: new Date() });
+  await db.collection("viewers").insertOne({ ip: isLoopback ? null : ip, visited_at: new Date() });
   response.json({ message: "Viewer captured" });
 });
 
