@@ -1,19 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { HiArrowsPointingOut, HiXMark } from "react-icons/hi2";
+import { HiArrowsPointingOut, HiOutlineAcademicCap, HiXMark } from "react-icons/hi2";
+import type { Portfolio } from "../../../backend/src/portfolio-data";
 import CardSlider from "./CardSlider";
 
-interface Certificate {
-  id: number;
-  name: string;
-  image: string;
-}
+type Certificate = Portfolio["achievements"]["certificate"][number];
 interface AchievementsProps {
-  info: {
-    description: string;
-    certificate: Certificate[];
-  };
+  info: Portfolio["achievements"];
 }
 export default function Achievements({ info }: AchievementsProps) {
   const [more, setMore] = useState(false);
@@ -59,7 +53,7 @@ export default function Achievements({ info }: AchievementsProps) {
         </div>
 
         <CardSlider itemName="certificate" className="certificate-slider">
-          {info.certificate.map((cert) => (
+          {info.certificate.map((cert) => cert.image ? (
             <button
               key={cert.id}
               type="button"
@@ -78,6 +72,14 @@ export default function Achievements({ info }: AchievementsProps) {
                 {cert.name} <HiArrowsPointingOut aria-hidden="true" />
               </span>
             </button>
+          ) : (
+            <article key={cert.id} className="portfolio-card certificate-preview">
+              <div className="certificate-course rounded-lg">
+                <HiOutlineAcademicCap aria-hidden="true" />
+              </div>
+              <span className="certificate-caption">{cert.name}</span>
+              {cert.issuer && <p className="portfolio-muted text-sm px-1">{cert.issuer}</p>}
+            </article>
           ))}
         </CardSlider>
       </div>
@@ -93,7 +95,7 @@ export default function Achievements({ info }: AchievementsProps) {
               <HiXMark aria-hidden="true" />
             </button>
           </div>
-          {certificate && (
+          {certificate?.image && (
             <>
               <img src={`/certificates/${certificate.image}`} alt={`${certificate.name} certificate`} />
               <a className="text-action certificate-original" href={`/certificates/${certificate.image}`}

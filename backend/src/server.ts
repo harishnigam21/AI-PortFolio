@@ -4,6 +4,8 @@ import express, { type ErrorRequestHandler } from "express";
 import { MongoClient } from "mongodb";
 import { getAiResponse, type Message } from "./openrouter.js";
 import { getPortfolio } from "./portfolio-store.js";
+import { buildResume } from "./resume-content.js";
+import { generateResumePdf } from "./resume-pdf.js";
 
 const { MONGO_URL, DB_NAME, FRONTEND_HOST, PORT } = process.env;
 if (!MONGO_URL || !DB_NAME) throw new Error("MONGO_URL and DB_NAME are required");
@@ -22,6 +24,16 @@ app.get("/api/portfolio", async (_request, response) => {
   response.json(await getPortfolio(db));
 });
 
+app.get("/api/resume", async (_request, response) => {
+  response.set("Cache-Control", "no-store").json(buildResume(await getPortfolio(db)));
+});
+
+app.get("/api/resume/download", async (_request, response) => {
+  const resume = buildResume(await getPortfolio(db));
+  const pdf = await generateResumePdf(resume);
+  response.attachment("Harish-Nigam-Resume.pdf").set("Cache-Control", "no-store").send(pdf);
+});
+
 function isMessage(value: unknown): value is Message {
   if (typeof value !== "object" || value === null) return false;
   return "role" in value && typeof value.role === "string"
@@ -36,9 +48,10 @@ app.post("/api/chat", async (request, response) => {
   }
 
   const messages = input.map(({ role, content }) => ({ role, content }));
+  const portfolio = await getPortfolio(db);
   let reply: string;
   try {
-    reply = await getAiResponse(messages);
+    reply = await getAiResponse(messages, portfolio);
   } catch (error) {
     console.error("Chat provider request failed", error);
     response.status(502).json({ detail: "Unable to generate a chat reply" });

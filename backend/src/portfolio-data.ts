@@ -1,3 +1,5 @@
+export const seoTrafficAchievement = "Improved organic traffic by 15% for client websites through SEO optimization.";
+
 interface Project {
   link: string;
   githubLink?: string;
@@ -6,21 +8,26 @@ interface Project {
   short: string;
   long: string;
   tech: string;
+  featured?: boolean;
 }
 interface Certificate {
   id: number;
   name: string;
-  image: string;
+  image?: string;
+  issuer?: string;
 }
 type Category = "MERN" | "PHP" | "WordPress";
 
 export interface Portfolio {
+  skills: { label: string; values: string }[];
   profileImg: string;
   profile_bg: string;
   profile_full: string;
   about: {
     name: string;
     title: string;
+    summary: string;
+    strengths: string[];
     description: string[];
     tagline: string;
   };
@@ -61,19 +68,40 @@ export interface Portfolio {
     phone: string[];
     email: string;
     website: string;
+    portfolioUrl?: string;
+    location?: string;
     address: string;
     googlemapIframe: string;
-    links: { name: string; icon: "email" | "github" | "linkedin"; link: string }[];
+    links: { name: string; icon: "email" | "github" | "linkedin" | "hackerrank"; link: string }[];
   };
 }
 
 export const portfolioData: Portfolio = {
+  skills: [
+    { label: "Programming Languages", values: "JavaScript, TypeScript, C, Java" },
+    { label: "Frontend", values: "React.js, Next.js, Redux Toolkit, Tailwind CSS, HTML5, CSS3" },
+    { label: "Backend", values: "Node.js, Express.js, REST APIs, WebSockets, JWT Authentication" },
+    { label: "Database", values: "MongoDB, MySQL, Prisma ORM" },
+    { label: "CMS", values: "WordPress, WooCommerce, Elementor, theme customization, plugin configuration, website migration" },
+    { label: "Caching and Message Queues", values: "Redis, BullMQ" },
+    { label: "Cloud and Deployment", values: "Docker, Nginx, PM2, cPanel, VPS hosting, SSL, domain and DNS management" },
+    { label: "Tools", values: "Git, VS Code, Postman, Blender" },
+    { label: "Core Concepts", values: "REST API design, aggregation pipelines, authentication and authorization, file uploads, background jobs" },
+    { label: "Other", values: "SEO optimization, hosting and deployment, performance optimization" },
+  ],
   profileImg: "preimg.jpeg",
   profile_bg: "portfolio_bg.jpeg",
   profile_full: "profileFull.png",
   about: {
     name: "Harish Nigam",
     title: "Full Stack Developer — MERN | PHP | WordPress",
+    summary: "MERN stack developer with hands-on experience building full-stack applications, real-time features with WebSockets, and optimizing data retrieval through MongoDB aggregation pipelines.",
+    strengths: [
+      "Built production-ready MERN applications with real-time features and efficient data handling.",
+      "Strong understanding of JavaScript closures, the event loop, and asynchronous programming.",
+      "Optimized performance through efficient rendering, caching, and aggregation pipelines.",
+      "Hands-on experience with deployments, DNS, and hosting infrastructure.",
+    ],
     description: [
       `I am Harish Nigam, a passionate Full Stack Developer
               and Computer Science Engineering graduate (Class of 2023) from
@@ -109,7 +137,7 @@ export const portfolioData: Portfolio = {
     details: [
       {
         from: "2019–2023",
-        type: "Graduation",
+        type: "B.Tech, Computer Science and Engineering",
         institute: "Shri G.S. Institute of Technology & Science, Indore",
         board: "RGPV, Bhopal",
         stream: "CSE",
@@ -151,6 +179,7 @@ export const portfolioData: Portfolio = {
         "Built a MERN-based File/Media Conversion platform with guest/paid models and secure tracking.",
         "Developed PHP advertising websites and multiple WordPress sites including a WooCommerce store.",
         "Managed hosting, DNS, SSL, and performed SEO optimizations.",
+        seoTrafficAchievement,
         "Configured servers and handled domain–hosting connections.",
       ],
     },
@@ -211,6 +240,7 @@ export const portfolioData: Portfolio = {
       {
         link: "https://chatflow.nigamstudio.com/",
         githubLink: "https://github.com/harishnigam21/ChatFlow",
+        featured: true,
         image: "chatflow.png",
         title: "ChatFlow : A Real Time Messaging App",
         short:
@@ -231,6 +261,7 @@ Overall, ChatFlow demonstrates strong engineering practices including real-time 
       {
         link: "https://unitube.nigamstudio.com/",
         githubLink: "https://github.com/harishnigam21/UniTube",
+        featured: true,
         image: "unitube.png",
         title: "Unitube : A Post Hub",
         short:
@@ -243,6 +274,7 @@ The backend uses middleware-based validation for request payloads, multer for ha
       {
         link: "https://taskflow.nigamstudio.com/",
         githubLink: "https://github.com/harishnigam21/TaskFlow",
+        featured: true,
         image: "taskflow.png",
         title: "TaskFlow : A Task Book",
         short:
@@ -259,6 +291,7 @@ Additional features such as form validation using Zod, centralized error handlin
       {
         link: "https://fileflux.nigamstudio.com/",
         githubLink: "https://github.com/harishnigam21/FileFlux",
+        featured: true,
         image: "conversion.png",
         title: "File / Media Conversion",
         short:
@@ -375,18 +408,23 @@ With structured templates, reusable components, and integrated frontend plugins,
       {
         id: 1,
         name: "Full Stack Web Development",
+        issuer: "Internshala",
         image: "bws.png",
       },
       {
         id: 2,
         name: "UX Designing",
+        issuer: "Coursera",
         image: "coursera.jpg",
       },
       {
         id: 3,
         name: "Cyber Security",
+        issuer: "Verzeo",
         image: "verzeo.jpg",
       },
+      { id: 4, name: "Cracking the Code: Data Structures and Algorithms", issuer: "Internshala" },
+      { id: 5, name: "Developing Interactive Websites with JavaScript", issuer: "Internshala" },
     ],
   },
 
@@ -401,6 +439,8 @@ With structured templates, reusable components, and integrated frontend plugins,
     phone: ["+91 8962937969", "+91 8962008472"],
     email: "harishnigam21@gmail.com",
     website: "https://nigamstudio.com",
+    portfolioUrl: "https://harishnigam.cloud/",
+    location: "New Delhi, India",
     address: "Street Number 6, Wazirabad, New Delhi, 110084",
     googlemapIframe:
       "https://www.google.com/maps/embed?pb=!1m14!1m12!1m3!1d496.7706647974259!2d77.21771490000003!3d28.7242043!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!5e1!3m2!1sen!2sin!4v1750405525423!5m2!1sen!2sin",
@@ -419,6 +459,11 @@ With structured templates, reusable components, and integrated frontend plugins,
         name: "Linkedin",
         icon: "linkedin",
         link: "https://www.linkedin.com/in/harishnigam21/",
+      },
+      {
+        name: "HackerRank",
+        icon: "hackerrank",
+        link: "https://hackerrank.com/harish_nigam_21",
       },
     ],
   },

@@ -1,10 +1,14 @@
 import type { Portfolio } from "../../../backend/src/portfolio-data";
 
-export async function fetchPortfolio(signal = AbortSignal.timeout(5_000)): Promise<Portfolio> {
+export function backendUrl(path: string) {
   const backendHost = process.env.BACKEND_HOST
     || process.env.NEXT_PUBLIC_BACKEND_HOST
     || "http://localhost:8000";
-  const response = await fetch(`${backendHost.replace(/\/+$/, "")}/api/portfolio`, {
+  return `${backendHost.replace(/\/+$/, "")}${path}`;
+}
+
+export async function fetchPortfolio(signal = AbortSignal.timeout(5_000)): Promise<Portfolio> {
+  const response = await fetch(backendUrl("/api/portfolio"), {
     cache: "no-store",
     signal,
   });

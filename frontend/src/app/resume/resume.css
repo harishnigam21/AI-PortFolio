@@ -1,0 +1,46 @@
+.resume-page {
+  width: min(54rem, calc(100% - 2rem));
+  margin-inline: auto;
+  padding-block: 1.5rem 3rem;
+}
+.resume-toolbar {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .6rem;
+  margin-bottom: 1rem;
+}
+.resume-document {
+  padding: clamp(1rem, 4vw, 2.8rem);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--card);
+  font-family: Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.resume-document + .resume-document { margin-top: 1rem; }
+.resume-document h1 { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+.resume-role { margin-top: .22em; font-weight: 700; }
+.resume-document address { margin-top: .32em; font-size: .92em; font-style: normal; }
+.resume-document a { color: var(--accent); text-decoration: underline; text-underline-offset: .16em; }
+.resume-document section { margin-top: .65em; }
+.resume-document h2 { margin-bottom: .17em; font-size: 1.13em; font-weight: 700; }
+.resume-document h3 { font-weight: 700; }
+.resume-entry + .resume-entry { margin-top: .38em; }
+.resume-document ul { padding-inline-start: 1.25em; list-style: disc; }
+
+@page resume { size: A4; margin: 13mm 15mm; }
+
+@media print {
+  html, body { color-scheme: light; color: #111; background: #fff; }
+  body::before, .resume-toolbar { display: none; }
+  .resume-page { page: resume; width: auto; margin: 0; padding: 0; }
+  .resume-document { padding: 0; border: 0; background: transparent; color: #111; font-size: 11pt; line-height: 1.28; }
+  .resume-document + .resume-document { break-before: page; margin-top: 0; }
+  .resume-document h1 { font-size: 22pt; }
+  .resume-document a { color: inherit; text-decoration: none; }
+  .resume-document h2, .resume-document h3 { break-after: avoid; }
+  .resume-entry { break-inside: avoid; }
+}

@@ -1,14 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Portfolio } from "../../../backend/src/portfolio-data";
 
 interface AboutProps {
-  info: {
-    name: string;
-    title: string;
-    description: string[];
-    tagline: string;
-  };
+  info: Portfolio["about"];
 }
 export default function About({ info }: AboutProps) {
   const [more, setMore] = useState(false);
@@ -34,6 +30,7 @@ export default function About({ info }: AboutProps) {
         <h2 className="section-heading">
           About Me
         </h2>
+        {info.summary && <p className="portfolio-muted leading-relaxed lg:text-xl">{info.summary}</p>}
 
         <div className="min-[480px]:hidden flex flex-col gap-8">
           {info.description.slice(0, 2).map((para, index) => (

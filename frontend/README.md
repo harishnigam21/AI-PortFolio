@@ -25,3 +25,5 @@ npm run dev
 Open http://localhost:3000. In either directory, run `npm run build` followed by `npm start` for production.
 
 Next.js fetches the portfolio from the backend on each page request. Set the optional server-only `BACKEND_HOST` if the Next.js server reaches the backend at a different URL from the browser. Start the backend before opening the portfolio.
+
+The resume preview, PDF, and chat profile use the same portfolio document as the homepage. Edit the portfolio profile, contact links, experience, education, skills, certificates, or featured projects to update future resumes. The resume includes each featured project's title, short description, a brief excerpt from its details, tech stack, and links. Existing documents migrate the old resume fields into the portfolio on their first read.

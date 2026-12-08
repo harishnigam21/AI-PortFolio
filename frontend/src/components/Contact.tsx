@@ -1,7 +1,7 @@
 import { MdEmail } from "react-icons/md";
 import { FaWhatsapp } from "react-icons/fa";
 import { HiOutlinePhone } from "react-icons/hi2";
-import { SiRefinedgithub } from "react-icons/si";
+import { SiHackerrank, SiRefinedgithub } from "react-icons/si";
 import { TfiLinkedin } from "react-icons/tfi";
 import type { Portfolio } from "../../../backend/src/portfolio-data";
 
@@ -9,6 +9,7 @@ const contactIcons = {
   email: MdEmail,
   github: SiRefinedgithub,
   linkedin: TfiLinkedin,
+  hackerrank: SiHackerrank,
 };
 
 interface ContactProps {

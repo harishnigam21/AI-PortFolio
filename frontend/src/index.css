@@ -52,6 +52,22 @@ button { cursor: pointer; }
 .nav-contact, .menu-toggle { padding: .6rem .85rem; border: 1px solid var(--line); border-radius: .4rem; }
 .menu-toggle { display: none; }
 .header-actions { display: flex; align-items: center; gap: .5rem; }
+.header-utility {
+  display: inline-flex;
+  min-height: 2.6rem;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  padding-inline: .65rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  font-size: .83rem;
+  font-weight: 650;
+}
+.header-utility:hover { color: var(--accent); background: var(--linen); }
+.header-resume-link { min-width: 2.6rem; }
+.header-resume-link svg { font-size: 1.05rem; }
+.mobile-admin-link { display: none; }
 .theme-toggle {
   display: grid;
   place-items: center;
@@ -297,6 +313,7 @@ button { cursor: pointer; }
 
 .certificate-preview { display: flex; width: 100%; flex-direction: column; text-align: start; padding: .8rem; }
 .certificate-preview img { width: 100%; aspect-ratio: 4 / 3; max-height: 17rem; object-fit: contain; background: var(--linen); }
+.certificate-course { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; max-height: 17rem; background: var(--linen); color: var(--accent); font-size: 2rem; }
 .certificate-caption { display: flex; align-items: center; justify-content: space-between; gap: .7rem; width: 100%; padding: .65rem .15rem .05rem; }
 .certificate-caption svg { flex: none; color: var(--accent); }
 .certificate-dialog {
@@ -402,7 +419,7 @@ button { cursor: pointer; }
     }
   }
 }
-@media (max-width: 58rem) {
+@media (max-width: 66rem) {
   .menu-toggle { display: block; font-size: .875rem; font-weight: 650; }
   .site-nav {
     position: absolute;
@@ -415,8 +432,15 @@ button { cursor: pointer; }
   }
   .site-nav[data-open="true"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
   .site-nav a { padding: .65rem .8rem; }
+  .mobile-admin-link { display: block; }
+  .desktop-admin-link { display: none; }
+}
+@media (max-width: 58rem) {
   .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .card-slider { grid-auto-columns: calc((100% - 1rem) / 2); }
+}
+@media (max-width: 30rem) {
+  .header-resume-link span { display: none; }
 }
 @media (max-width: 40rem) {
   .header-inner { min-height: 4rem; }

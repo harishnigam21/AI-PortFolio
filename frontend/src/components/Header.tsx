@@ -1,6 +1,8 @@
 ﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { HiOutlineDocumentText } from "react-icons/hi2";
 import { list } from "../assets/myFunc/navlist";
 import ThemeToggle from "./ThemeToggle";
 
@@ -41,8 +43,14 @@ export default function Header({ name, image }: { name: string; image: string })
             <a key={id} href={path} onClick={() => setOpen(false)}>{name}</a>
           ))}
           <a className="nav-contact" href="#contact" onClick={() => setOpen(false)}>Contact <span aria-hidden="true">↗</span></a>
+          <Link className="mobile-admin-link" href="/admin" onClick={() => setOpen(false)}>Admin</Link>
         </nav>
         <div className="header-actions">
+          <Link className="header-utility desktop-admin-link" href="/admin">Admin</Link>
+          <Link className="header-utility header-resume-link" href="/resume" aria-label="View resume" title="View resume">
+            <HiOutlineDocumentText aria-hidden="true" />
+            <span>Resume</span>
+          </Link>
           <ThemeToggle />
           <button
             className="menu-toggle"
