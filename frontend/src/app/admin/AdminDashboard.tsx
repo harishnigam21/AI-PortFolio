@@ -173,8 +173,12 @@ export default function AdminDashboard() {
     );
   }
 
+  const message = (operation || notice) && (
+    <p className="admin-notice" data-error={notice?.error} role={notice?.error ? "alert" : "status"}>{operation || notice?.text}</p>
+  );
+
   return (
-    <main className="admin-dashboard">
+    <main className="admin-dashboard relative">
       <header className="admin-header">
         <div>
           <Link href="/" className="admin-back">← Back to portfolio</Link>
@@ -183,40 +187,52 @@ export default function AdminDashboard() {
         <button type="button" className="portfolio-button secondary-button" onClick={signOut} disabled={Boolean(operation)}>Sign out</button>
       </header>
 
-      <nav className="admin-main-tabs" aria-label="Dashboard">
-        <button type="button" aria-pressed={view === "editor"} onClick={() => setView("editor")} disabled={Boolean(operation)}>Portfolio</button>
-        <button type="button" aria-pressed={view === "analytics"} onClick={showAnalytics} disabled={Boolean(operation)}>Analytics and chats</button>
-      </nav>
-      {(operation || notice) && (
-        <p className="admin-notice" data-error={notice?.error} role={notice?.error ? "alert" : "status"}>{operation || notice?.text}</p>
-      )}
+      <div className="admin-workspace md:max-h-screen md:overflow-hidden">
+        <nav className="admin-main-tabs" aria-label="Dashboard">
+          <button type="button" aria-pressed={view === "editor"} onClick={() => setView("editor")} disabled={Boolean(operation)}>Portfolio</button>
+          <button type="button" aria-pressed={view === "analytics"} onClick={showAnalytics} disabled={Boolean(operation)}>Analytics and chats</button>
+        </nav>
 
-      {view === "editor" ? (
-        <div className="admin-editor-layout">
-          <nav className="admin-sections" aria-label="Portfolio sections">
-            {sections.map(({ id, label }) => (
-              <button type="button" key={id} aria-pressed={sectionId === id} onClick={() => setSectionId(id)}
-                disabled={Boolean(operation)}>{label}</button>
-            ))}
-          </nav>
-          <section className="admin-panel">
-            <div className="admin-row admin-panel-heading">
-              <h2>{section.label}</h2>
-              <button type="button" className="portfolio-button primary-button" disabled={!dirty || Boolean(operation) || conflict} onClick={save}>Save portfolio</button>
-            </div>
-            {dirty && <p className="admin-dirty">Unsaved changes</p>}
-            {conflict && (
-              <button type="button" className="admin-small" onClick={() => void perform("Reloading", async () => loadPortfolio(await request<Snapshot>("portfolio")))}>
-                Discard edits and reload
-              </button>
-            )}
-            {!snapshot.cloudinaryConfigured && <p className="portfolio-muted admin-upload-note">Cloudinary credentials are needed to upload images.</p>}
-            <fieldset className="admin-editor-fields" disabled={Boolean(operation)}>
-              <PortfolioEditor key={section.id} fields={section.fields} value={draft} onChange={change} onUpload={upload} uploadsEnabled={snapshot.cloudinaryConfigured} />
-            </fieldset>
-          </section>
-        </div>
-      ) : analytics && <AnalyticsPanel analytics={analytics} />}
+        {view === "editor" ? (
+          <div className="admin-editor-layout">
+            <nav className="admin-sections" aria-label="Portfolio sections">
+              {sections.map(({ id, label }) => (
+                <button type="button" key={id} aria-pressed={sectionId === id} onClick={() => setSectionId(id)}
+                  disabled={Boolean(operation)}>{label}</button>
+              ))}
+            </nav>
+            <section className="admin-panel admin-editor-panel">
+              <div className="admin-editor-heading">
+                <div className="admin-row">
+                  <div>
+                    <h2>{section.label}</h2>
+                    {dirty && <p className="admin-dirty">Unsaved changes</p>}
+                  </div>
+                  <button type="button" className="portfolio-button primary-button" disabled={!dirty || Boolean(operation) || conflict} onClick={save}>Save portfolio</button>
+                </div>
+                {message}
+                {conflict && (
+                  <button type="button" className="admin-small" disabled={Boolean(operation)}
+                    onClick={() => void perform("Reloading", async () => loadPortfolio(await request<Snapshot>("portfolio")))}>
+                    Discard edits and reload
+                  </button>
+                )}
+              </div>
+              <div className="admin-editor-scroll" key={section.id} role="region" aria-label={`${section.label} form`} tabIndex={0}>
+                {!snapshot.cloudinaryConfigured && <p className="portfolio-muted admin-upload-note">Cloudinary credentials are needed to upload images.</p>}
+                <fieldset className="admin-editor-fields" disabled={Boolean(operation)}>
+                  <PortfolioEditor fields={section.fields} value={draft} onChange={change} onUpload={upload} uploadsEnabled={snapshot.cloudinaryConfigured} />
+                </fieldset>
+              </div>
+            </section>
+          </div>
+        ) : (
+          <div className="admin-analytics-scroll" role="region" aria-label="Analytics and chats" tabIndex={0}>
+            {message}
+            {analytics && <AnalyticsPanel analytics={analytics} />}
+          </div>
+        )}
+      </div>
     </main>
   );
 }

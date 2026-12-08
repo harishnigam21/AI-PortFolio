@@ -38,7 +38,7 @@ export default function Header({ name, image }: { name: string; image: string })
       <div className="site-shell header-inner">
         <a className="brand" href="#home" onClick={() => setOpen(false)}>
           <LoadingImage className="brand-image" src={portfolioImage(image)} alt="" width={36} height={36} />
-          {name}
+          <span className="brand-name" title={name}>{name}</span>
         </a>
         <nav id="portfolio-navigation" className="site-nav" aria-label="Portfolio" data-open={open}>
           {links.map(({ id, name, path }) => (
