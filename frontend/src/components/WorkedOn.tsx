@@ -1,3 +1,4 @@
+import { portfolioImage } from "../services/portfolio-image";
 import { projectLink } from "../services/project-link";
 
 interface WorkedOnProps {
@@ -24,7 +25,7 @@ export default function WorkedOn({ info }: WorkedOnProps) {
               className="portfolio-card overflow-hidden"
             >
               <img
-                src={`/workedOn/${item.image}.webp`}
+                src={portfolioImage(item.image, "website")}
                 className="w-full aspect-square object-cover" alt={item.image} loading="lazy"
               />
             </a>

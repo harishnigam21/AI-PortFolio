@@ -1,11 +1,12 @@
 import React from "react";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
 import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 export default function ReadmeViewer({ content }: { content: string }) {
   return (
     <article className="prose prose-invert prose-lg w-full pb-5 wrap-anywhere overflow-x-hidden">
       <ReactMarkdown
-        rehypePlugins={[rehypeRaw]}
+        rehypePlugins={[rehypeRaw, rehypeSanitize]}
         components={{
           h1: ({ children }) => {
             const text = String(children);

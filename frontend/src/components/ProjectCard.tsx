@@ -1,18 +1,21 @@
-﻿import { useId, useState } from "react";
+import { portfolioImage } from "../services/portfolio-image";
+import { useId, useState } from "react";
 import { HiChevronDown } from "react-icons/hi2";
 import type { Portfolio } from "../../../backend/src/portfolio-data";
 import { projectLink } from "../services/project-link";
+import { githubRepository } from "../services/github";
 import ReadmeModal from "./ReadmeModal";
 
 export default function ProjectCard({ proj }: { proj: Portfolio["projects"]["MERN"][number] }) {
   const [openReadme, setOpenReadme] = useState(false);
   const detailsId = useId();
+  const hasReadme = Boolean(githubRepository(proj.githubLink));
 
   return (
     <>
       <article className="portfolio-card project-card">
         <div className="project-image">
-          <img src={`/${proj.image}`} alt="" loading="lazy" />
+          <img src={portfolioImage(proj.image)} alt="" loading="lazy" />
         </div>
         <div className="project-card-body">
           <h3>{proj.title}</h3>
@@ -31,7 +34,7 @@ export default function ProjectCard({ proj }: { proj: Portfolio["projects"]["MER
         </div>
         <div className="project-links">
           <a href={projectLink(proj.link)} target="_blank" rel="noreferrer">Visit project <span aria-hidden="true">&#8599;</span></a>
-          {proj.githubLink && (
+          {hasReadme && (
             <button type="button" onClick={(event) => {
               event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
               setOpenReadme(true);
@@ -41,8 +44,8 @@ export default function ProjectCard({ proj }: { proj: Portfolio["projects"]["MER
           )}
         </div>
       </div>
-      {proj.githubLink && (
-        <ReadmeModal repo={proj.githubLink} isOpen={openReadme} onClose={() => setOpenReadme(false)} />
+      {hasReadme && (
+        <ReadmeModal repo={proj.githubLink ?? null} isOpen={openReadme} onClose={() => setOpenReadme(false)} />
       )}
     </>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { portfolioImage } from "../services/portfolio-image";
 import { useEffect, useId, useRef, useState } from "react";
 import { HiArrowsPointingOut, HiOutlineAcademicCap, HiXMark } from "react-icons/hi2";
 import type { Portfolio } from "../../../backend/src/portfolio-data";
@@ -63,7 +64,7 @@ export default function Achievements({ info }: AchievementsProps) {
               onClick={() => setCertificate(cert)}
             >
               <img
-                src={`/certificates/${cert.image}`}
+                src={portfolioImage(cert.image, "certificate")}
                 className="rounded-lg"
                 alt=""
                 loading="lazy"
@@ -97,8 +98,8 @@ export default function Achievements({ info }: AchievementsProps) {
           </div>
           {certificate?.image && (
             <>
-              <img src={`/certificates/${certificate.image}`} alt={`${certificate.name} certificate`} />
-              <a className="text-action certificate-original" href={`/certificates/${certificate.image}`}
+              <img src={portfolioImage(certificate.image, "certificate")} alt={`${certificate.name} certificate`} />
+              <a className="text-action certificate-original" href={portfolioImage(certificate.image, "certificate")}
                 target="_blank" rel="noreferrer">Open original &#8599;</a>
             </>
           )}

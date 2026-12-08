@@ -1,15 +1,6 @@
-const portfolioRepositories = new Set([
-  "harishnigam21/chatflow",
-  "harishnigam21/unitube",
-  "harishnigam21/taskflow",
-  "harishnigam21/fileflux",
-  "harishnigam21/spodemy",
-  "harishnigam21/transaction-tracking",
-  "harrysingh17022552/weather-app",
-  "harishnigam21/adsexhibition",
-  "harishnigam21/flipinindia",
-  "harishnigam21/resume_builder",
-]);
+import { fetchPortfolio } from "../../../services/portfolio";
+
+import { githubRepository } from "../../../services/github";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -19,19 +10,29 @@ export async function GET(request: Request) {
   if (!owner || !repo || !/^[\w-]+$/.test(owner) || !/^[\w.-]+$/.test(repo) || repo === "." || repo === "..") {
     return Response.json({ error: "Invalid repository" }, { status: 400 });
   }
-  if (!portfolioRepositories.has(`${owner}/${repo}`.toLowerCase())) {
-    return Response.json({ error: "Repository is not listed in the portfolio" }, { status: 404 });
-  }
-
-  const token = process.env.GITHUB_TOKEN || process.env.VITE_PUBLIC_GITHUB_TOKEN;
-  const headers = new Headers({ Accept: "application/vnd.github.raw+json" });
-  if (token) headers.set("Authorization", `Bearer ${token}`);
 
   try {
-    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/readme`, {
-      headers,
-      cache: "no-store",
-    });
+    const { projects } = await fetchPortfolio();
+    const path = `${owner}/${repo}`.toLowerCase();
+    const published = [...projects.MERN, ...projects.PHP, ...projects.WordPress]
+      .some(({ githubLink }) => {
+        const reference = githubRepository(githubLink);
+        return reference && (reference.owner + "/" + reference.repo).toLowerCase() === path;
+      });
+    if (!published) return Response.json({ error: "Repository is not listed in the portfolio" }, { status: 404 });
+
+    const token = process.env.GITHUB_TOKEN || process.env.VITE_PUBLIC_GITHUB_TOKEN;
+    const apiUrl = `https://api.github.com/repos/${owner}/${repo}`;
+    const signal = AbortSignal.timeout(7_000);
+    const headers = new Headers({ Accept: "application/vnd.github.raw+json" });
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+      const repository = await fetch(apiUrl, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal });
+      if (!repository.ok || (await repository.json()).private !== false) {
+        return Response.json({ error: "Public repository could not be verified" }, { status: repository.status === 404 || repository.ok ? 404 : 502 });
+      }
+    }
+    const response = await fetch(`${apiUrl}/readme`, { headers, cache: "no-store", signal });
     if (!response.ok) {
       return Response.json({ error: "Failed to fetch README" }, { status: response.status === 404 ? 404 : 502 });
     }

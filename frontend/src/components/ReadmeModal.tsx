@@ -1,7 +1,6 @@
-/* eslint-disable react-hooks/exhaustive-deps */
 import { useEffect, useState } from "react";
 import ReadmeViewer from "./ReadmeViewer";
-import { fetchReadme } from "../services/github";
+import { fetchReadme, githubRepository } from "../services/github";
 import { projectLink } from "../services/project-link";
 
 type Props = {
@@ -13,17 +12,14 @@ type Props = {
 export default function ReadmeModal({ repo, isOpen, onClose }: Props) {
   const [content, setContent] = useState("");
   const [loading, setLoading] = useState(false);
-  const temp = repo?.split("/");
   useEffect(() => {
     if (!isOpen || !repo) return;
+    const reference = githubRepository(repo);
+    if (!reference) return;
     const load = async () => {
       setLoading(true);
-      if (!temp || temp.length == 0) return;
       try {
-        const md = await fetchReadme(
-          temp[temp.length - 2],
-          temp[temp.length - 1],
-        );
+        const md = await fetchReadme(reference.owner, reference.repo);
         setContent(md);
       } catch (err) {
         console.error(err);
@@ -43,7 +39,7 @@ export default function ReadmeModal({ repo, isOpen, onClose }: Props) {
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-800 bg-[#161b22]">
           <div>
             <h2 className="text-lg font-semibold text-white">
-              {repo?.split("/")[temp ? temp.length - 1 : 0]}
+              {githubRepository(repo)?.repo ?? "Project README"}
             </h2>
             <p className="text-xs text-gray-400">README.md</p>
           </div>

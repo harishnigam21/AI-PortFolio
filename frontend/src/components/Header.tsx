@@ -1,5 +1,6 @@
-﻿"use client";
+"use client";
 
+import { portfolioImage } from "../services/portfolio-image";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { HiOutlineDocumentText } from "react-icons/hi2";
@@ -35,7 +36,7 @@ export default function Header({ name, image }: { name: string; image: string })
     <header ref={header} className="site-header" data-hidden={hidden && !open}>
       <div className="site-shell header-inner">
         <a className="brand" href="#home" onClick={() => setOpen(false)}>
-          <img src={`/${image}`} alt="" width={36} height={36} />
+          <img src={portfolioImage(image)} alt="" width={36} height={36} />
           {name}
         </a>
         <nav id="portfolio-navigation" className="site-nav" aria-label="Portfolio" data-open={open}>
