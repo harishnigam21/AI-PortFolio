@@ -6,7 +6,7 @@ import type { Portfolio } from "../../../../backend/src/portfolio-data";
 import PortfolioEditor, { updateField } from "./PortfolioEditor";
 import { sections } from "./editor-fields";
 
-interface Snapshot {
+export interface Snapshot {
   data: Portfolio;
   revision: number;
   cloudinaryConfigured: boolean;
@@ -36,16 +36,20 @@ const json = (method: string, body: unknown): RequestInit => ({
   method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
 
-export default function AdminDashboard() {
-  const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [draft, setDraft] = useState<Portfolio>();
+export default function AdminDashboard({ initialSnapshot, initialError }: {
+  initialSnapshot?: Snapshot;
+  initialError?: string;
+}) {
+  const [snapshot, setSnapshot] = useState(initialSnapshot);
+  const [draft, setDraft] = useState(initialSnapshot?.data);
   const [analytics, setAnalytics] = useState<Analytics>();
   const [sectionId, setSectionId] = useState("profile");
   const [view, setView] = useState<"editor" | "analytics">("editor");
-  const [loading, setLoading] = useState(true);
   const [operation, setOperation] = useState("");
   const [password, setPassword] = useState("");
-  const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | undefined>(
+    initialError ? { text: initialError, error: true } : undefined,
+  );
   const [conflict, setConflict] = useState(false);
   const dirty = draft !== snapshot?.data;
   const section = sections.find(({ id }) => id === sectionId) ?? sections[0];
@@ -55,20 +59,6 @@ export default function AdminDashboard() {
     setDraft(value.data);
     setConflict(false);
   }
-
-  useEffect(() => {
-    const abort = new AbortController();
-    request<Snapshot>("portfolio", { signal: abort.signal }).then((value) => {
-      if (!abort.signal.aborted) loadPortfolio(value);
-    }).catch((error: unknown) => {
-      if (!abort.signal.aborted && !(error instanceof AdminError && error.status === 401)) {
-        setNotice({ text: error instanceof Error ? error.message : "Could not load the dashboard.", error: true });
-      }
-    }).finally(() => {
-      if (!abort.signal.aborted) setLoading(false);
-    });
-    return () => abort.abort();
-  }, []);
 
   useEffect(() => {
     if (!dirty) return;
@@ -100,7 +90,7 @@ export default function AdminDashboard() {
     void perform("Signing in", async () => {
       await request("login", json("POST", { password }));
       setPassword("");
-      loadPortfolio(await request<Snapshot>("portfolio"));
+      window.location.reload();
     });
   }
 
@@ -151,22 +141,20 @@ export default function AdminDashboard() {
     void perform("Loading analytics", async () => setAnalytics(await request<Analytics>("analytics")));
   }
 
-  if (loading || !snapshot || !draft) {
+  if (!snapshot || !draft) {
     return (
       <main className="admin-login">
         <div className="admin-login-panel">
           <Link href="/" className="admin-back">← Back to portfolio</Link>
           <h1>Portfolio admin</h1>
-          {loading ? <p role="status" className="portfolio-muted">Checking session…</p> : (
-            <form onSubmit={signIn}>
-              <label htmlFor="admin-password">Password</label>
-              <input id="admin-password" type="password" autoComplete="current-password" required
-                value={password} onChange={(event) => setPassword(event.target.value)} />
-              <button className="portfolio-button primary-button" type="submit" disabled={Boolean(operation)}>
-                {operation || "Sign in"}
-              </button>
-            </form>
-          )}
+          <form onSubmit={signIn}>
+            <label htmlFor="admin-password">Password</label>
+            <input id="admin-password" type="password" autoComplete="current-password" required
+              value={password} onChange={(event) => setPassword(event.target.value)} />
+            <button className="portfolio-button primary-button" type="submit" disabled={Boolean(operation)}>
+              {operation || "Sign in"}
+            </button>
+          </form>
           {notice && <p className="admin-notice" role="alert">{notice.text}</p>}
         </div>
       </main>
