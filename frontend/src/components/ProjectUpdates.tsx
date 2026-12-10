@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { HiOutlineBell, HiOutlineSpeakerWave, HiOutlineSpeakerXMark } from "react-icons/hi2";
 import { backendHost } from "../services/api";
 
@@ -60,25 +60,17 @@ export default function ProjectUpdates() {
   const [updates, setUpdates] = useState<ProjectUpdate[]>();
   const [unread, setUnread] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const [soundUnavailable, setSoundUnavailable] = useState(false);
 
-  async function toggleSound() {
-    setSoundUnavailable(false);
-    if (audio.current) {
-      const context = audio.current;
-      audio.current = null;
-      setSoundEnabled(false);
-      void context.close().catch(() => {});
-      return;
-    }
-
-    let context: AudioContext | undefined;
+  const unlockSound = useCallback(async () => {
+    if (audio.current?.state === "running") return;
+    let context = audio.current;
     try {
-      context = new AudioContext();
+      context ??= new AudioContext();
       audio.current = context;
       await context.resume();
-      if (audio.current === context) setSoundEnabled(true);
+      if (audio.current === context) setSoundUnavailable(false);
     } catch {
       if (!context || audio.current === context) {
         audio.current = null;
@@ -86,7 +78,30 @@ export default function ProjectUpdates() {
       }
       if (context && context.state !== "closed") void context.close().catch(() => {});
     }
+  }, []);
+
+  function toggleSound() {
+    setSoundUnavailable(false);
+    setSoundEnabled(!soundEnabled);
+    if (!soundEnabled) {
+      void unlockSound();
+      return;
+    }
+
+    const context = audio.current;
+    audio.current = null;
+    if (context) void context.close().catch(() => {});
   }
+
+  useEffect(() => {
+    if (!soundEnabled) return;
+    window.addEventListener("click", unlockSound, true);
+    window.addEventListener("keydown", unlockSound, true);
+    return () => {
+      window.removeEventListener("click", unlockSound, true);
+      window.removeEventListener("keydown", unlockSound, true);
+    };
+  }, [soundEnabled, unlockSound]);
 
   useEffect(() => {
     let pending: AbortController | undefined;
