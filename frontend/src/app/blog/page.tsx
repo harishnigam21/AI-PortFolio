@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { backendUrl } from "../../services/portfolio";
-
-type BlogSummary = { id: string; title: string; summary: string; publishedAt: string };
-const date = new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" });
+import type { BlogSummary } from "../../types/blog";
+import BlogCards from "./BlogCards";
 
 export default async function BlogPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   await connection();
@@ -21,19 +20,11 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   }
 
   return (
-    <main className="site-shell blog-page">
+    <main className="site-shell blog-page blog-index">
       <h1 className="section-heading">Blog</h1>
       {!posts && <p role="status">Blog posts are temporarily unavailable.</p>}
       {posts?.length === 0 && <p className="portfolio-muted">No posts on this page.</p>}
-      <ul className="blog-posts">
-        {posts?.map((post) => (
-          <li key={post.id}>
-            <time dateTime={post.publishedAt}>{date.format(new Date(post.publishedAt))}</time>
-            <h2><Link href={`/blog/${post.id}`}>{post.title}</Link></h2>
-            <p>{post.summary}</p>
-          </li>
-        ))}
-      </ul>
+      {posts && <BlogCards key={page} page={page} posts={posts} />}
       {(page > 1 || hasNext) && (
         <nav className="header-actions" aria-label="Blog pages">
           {page > 1 && <Link href={page === 2 ? "/blog" : `/blog?page=${page - 1}`} className="portfolio-button secondary-button">Previous</Link>}

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import type { Db } from "mongodb";
@@ -9,6 +10,17 @@ const postSchema = z.object({
   title: z.string().trim().min(1).max(140),
   summary: z.string().trim().min(1).max(350),
   content: z.string().trim().min(1).max(30_000),
+});
+const coverSchema = z.object({
+  url: z.url().max(2_000).refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return url.protocol === "https:" && (url.hostname === "res.cloudinary.com" || url.hostname.endsWith(".res.cloudinary.com"))
+      && url.pathname.includes("/image/upload/") && url.pathname.includes("/portfolio/blog/");
+  }),
+  alt: z.string().trim().max(160),
+  x: z.number().int().min(0).max(100),
+  y: z.number().int().min(0).max(100),
 });
 const idSchema = z.uuid({ version: "v4" });
 const reactionSchema = z.enum(["like", "dislike"]).nullable();
@@ -26,12 +38,14 @@ interface BlogPost extends z.infer<typeof postSchema> {
   _id: string;
   publishedAt: Date;
   notification: BlogNotification;
+  cover?: z.infer<typeof coverSchema>;
 }
 
 interface Engagement {
   _id: string;
   postId: string;
   viewed?: boolean;
+  shared?: boolean;
   reaction?: "like" | "dislike" | null;
 }
 
@@ -46,8 +60,32 @@ interface Comment {
 export const blogPosts = (db: Db) => db.collection<BlogPost>("blog_posts");
 export const blogSort = { publishedAt: -1, _id: -1 } as const;
 
-function publicPost({ _id, title, summary, content, publishedAt }: BlogPost) {
-  return { id: _id, title, summary, content, publishedAt };
+function publicPost({ _id, title, summary, content, publishedAt, cover }: BlogPost) {
+  return { id: _id, title, summary, content, publishedAt, cover };
+}
+
+function engagementCounts(db: Db, ids?: string[]) {
+  return db.collection<Engagement>("blog_engagement").aggregate<{
+    _id: string | null; views: number; likes: number; dislikes: number; shares: number;
+  }>([
+    ...(ids ? [{ $match: { postId: { $in: ids } } }] : []),
+    { $group: {
+      _id: ids ? "$postId" : null,
+      views: { $sum: { $cond: [{ $eq: ["$viewed", true] }, 1, 0] } },
+      likes: { $sum: { $cond: [{ $eq: ["$reaction", "like"] }, 1, 0] } },
+      dislikes: { $sum: { $cond: [{ $eq: ["$reaction", "dislike"] }, 1, 0] } },
+      shares: { $sum: { $cond: [{ $eq: ["$shared", true] }, 1, 0] } },
+    } },
+  ]).toArray();
+}
+
+const emptyCounts = { views: 0, likes: 0, dislikes: 0, shares: 0 };
+const activityId = (id: string, visitor: string) =>
+  createHash("sha256").update(`${id}:${visitor}`).digest("hex");
+
+function parsePage(query: unknown) {
+  const numeric = Number(query ?? 1);
+  return Number.isSafeInteger(numeric) && numeric >= 1 && numeric <= 10_000 ? numeric : undefined;
 }
 
 export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification) => void) {
@@ -65,8 +103,8 @@ export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification)
   });
 
   router.post("/blog", async (request, response) => {
-    const result = postSchema.extend({ id: idSchema }).safeParse(request.body);
-    if (!result.success) return response.status(422).json({ detail: "Enter a title, summary, and article within the field limits." });
+    const result = postSchema.extend({ id: idSchema, cover: coverSchema.optional() }).safeParse(request.body);
+    if (!result.success) return response.status(422).json({ detail: "Check the title, summary, article length, and cover image settings." });
 
     const { id, ...fields } = result.data;
     const posts = blogPosts(db);
@@ -85,10 +123,44 @@ export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification)
       return response.status(201).json(publicPost(post));
     }
     const existing = await posts.findOne({ _id: id });
-    if (!existing || existing.title !== fields.title || existing.summary !== fields.summary || existing.content !== fields.content) {
+    if (!existing || existing.title !== fields.title || existing.summary !== fields.summary || existing.content !== fields.content
+      || !isDeepStrictEqual(existing.cover, fields.cover)) {
       return response.status(409).json({ detail: "This publish request already created a post with different content." });
     }
     return response.json(publicPost(existing));
+  });
+
+  router.get("/blog-analytics", async (request, response) => {
+    const page = parsePage(request.query.page);
+    if (!page) return response.sendStatus(400);
+    const posts = blogPosts(db);
+    const comments = db.collection<Comment>("blog_comments");
+    const [postCount, totalEngagement, commentCount, records] = await Promise.all([
+      posts.countDocuments(),
+      engagementCounts(db),
+      comments.countDocuments(),
+      posts.find({}, { projection: { title: 1, publishedAt: 1 } }).sort(blogSort)
+        .skip((page - 1) * pageSize).limit(pageSize + 1).toArray(),
+    ]);
+    const visible = records.slice(0, pageSize);
+    const ids = visible.map(({ _id }) => _id);
+    const [perPost, perPostComments] = await Promise.all([
+      engagementCounts(db, ids),
+      comments.aggregate<{ _id: string; count: number }>([
+        { $match: { postId: { $in: ids } } },
+        { $group: { _id: "$postId", count: { $sum: 1 } } },
+      ]).toArray(),
+    ]);
+    const counts = new Map(perPost.map(({ _id, ...stats }) => [_id, stats]));
+    const commentCounts = new Map(perPostComments.map(({ _id, count }) => [_id, count]));
+    const { views = 0, likes = 0, dislikes = 0, shares = 0 } = totalEngagement[0] ?? {};
+    return response.json({
+      totals: { posts: postCount, views, likes, dislikes, shares, comments: commentCount },
+      posts: visible.map(({ _id, title, publishedAt }) => ({
+        id: _id, title, publishedAt, ...(counts.get(_id) ?? emptyCounts), comments: commentCounts.get(_id) ?? 0,
+      })),
+      hasNext: records.length > pageSize,
+    });
   });
 
   return router;
@@ -111,28 +183,18 @@ export function createBlogRouter(db: Db) {
 
   const postId = (value: unknown) => idSchema.safeParse(value).data;
   const visitorId = (value: unknown) => idSchema.safeParse(value).data;
-  const activityId = (id: string, visitor: string) =>
-    createHash("sha256").update(`${id}:${visitor}`).digest("hex");
-
   async function totals(id: string, visitor?: string) {
     const key = visitor && activityId(id, visitor);
     const [counts, member, commentCount] = await Promise.all([
-      engagement.aggregate<{ views: number; likes: number; dislikes: number }>([
-        { $match: { postId: id } },
-        { $group: {
-          _id: null,
-          views: { $sum: { $cond: [{ $eq: ["$viewed", true] }, 1, 0] } },
-          likes: { $sum: { $cond: [{ $eq: ["$reaction", "like"] }, 1, 0] } },
-          dislikes: { $sum: { $cond: [{ $eq: ["$reaction", "dislike"] }, 1, 0] } },
-        } },
-      ]).next(),
+      engagementCounts(db, [id]),
       key ? engagement.findOne({ _id: key }) : null,
       comments.countDocuments({ postId: id }),
     ]);
     return {
-      views: counts?.views ?? 0,
-      likes: counts?.likes ?? 0,
-      dislikes: counts?.dislikes ?? 0,
+      views: counts[0]?.views ?? 0,
+      likes: counts[0]?.likes ?? 0,
+      dislikes: counts[0]?.dislikes ?? 0,
+      shares: counts[0]?.shares ?? 0,
       reaction: member?.reaction ?? null,
       commentCount,
     };
@@ -144,12 +206,26 @@ export function createBlogRouter(db: Db) {
   });
 
   router.get("/", async (request, response) => {
-    const page = Number(request.query.page ?? 1);
-    if (!Number.isSafeInteger(page) || page < 1 || page > 10_000) return response.sendStatus(400);
+    const page = parsePage(request.query.page);
+    if (!page) return response.sendStatus(400);
     await ensureIndexes();
-    const records = await posts.find({}, { projection: { content: 0 } }).sort(blogSort)
+    const records = await posts.find({}, { projection: { content: 0, notification: 0 } }).sort(blogSort)
       .skip((page - 1) * pageSize).limit(pageSize + 1).toArray();
-    return response.json({ posts: records.slice(0, pageSize).map(publicPost), hasNext: records.length > pageSize });
+    const visible = records.slice(0, pageSize);
+    const ids = visible.map(({ _id }) => _id);
+    const visitor = visitorId(request.get("x-blog-visitor"));
+    const [counts, reactions] = await Promise.all([
+      engagementCounts(db, ids),
+      visitor ? engagement.find({ _id: { $in: ids.map(id => activityId(id, visitor)) } }).toArray() : [],
+    ]);
+    const stats = new Map(counts.map(({ _id, ...record }) => [_id, record]));
+    const byVisitor = new Map(reactions.map(({ postId, reaction }) => [postId, reaction]));
+    return response.json({
+      posts: visible.map((post) => ({
+        ...publicPost(post), ...(stats.get(post._id) ?? emptyCounts), reaction: byVisitor.get(post._id) ?? null,
+      })),
+      hasNext: records.length > pageSize,
+    });
   });
 
   router.get("/:id", async (request, response) => {
@@ -184,14 +260,18 @@ export function createBlogRouter(db: Db) {
     const visitor = visitorId(request.get("x-blog-visitor"));
     const input = z.discriminatedUnion("type", [
       z.object({ type: z.literal("view") }),
+      z.object({ type: z.literal("share") }),
       z.object({ type: z.literal("reaction"), reaction: reactionSchema }),
     ]).safeParse(request.body);
     if (!visitor || !input.success) return response.status(422).json({ detail: "Invalid blog activity." });
     if (!id || !await posts.findOne({ _id: id }, { projection: { _id: 1 } })) return response.sendStatus(404);
 
     const key = activityId(id, visitor);
-    const changed = input.data.type === "view" ? { viewed: true } : { reaction: input.data.reaction };
+    const changed = input.data.type === "reaction"
+      ? { reaction: input.data.reaction }
+      : input.data.type === "share" ? { shared: true } : { viewed: true };
     await engagement.updateOne({ _id: key }, { $setOnInsert: { postId: id }, $set: changed }, { upsert: true });
+    if (request.query.stats === "1") return response.json(await totals(id, visitor));
     return response.sendStatus(204);
   });
 

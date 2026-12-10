@@ -9,6 +9,7 @@ const methods: Record<string, string[]> = {
   analytics: ["GET"],
   blog: ["POST"],
   "blog-draft": ["POST"],
+  "blog-analytics": ["GET"],
 };
 
 function sameOrigin(request: NextRequest) {
@@ -61,6 +62,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ action: 
     const destination = new URL(backendUrl(`/api/admin/${action}`));
     const folder = request.nextUrl.searchParams.get("folder");
     if (action === "upload" && folder) destination.searchParams.set("folder", folder);
+    const page = request.nextUrl.searchParams.get("page");
+    if (action === "blog-analytics" && page) destination.searchParams.set("page", page);
     const response = await fetch(destination, options);
     const forwarded = new Headers({ "Cache-Control": "no-store" });
     for (const name of ["content-type", "set-cookie", "retry-after"]) {

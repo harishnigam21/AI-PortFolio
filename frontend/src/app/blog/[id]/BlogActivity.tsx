@@ -2,51 +2,15 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { HiOutlineHandThumbDown, HiOutlineHandThumbUp } from "react-icons/hi2";
-import { backendHost } from "../../../services/api";
+import { blogRequest } from "../../../services/blog-activity";
+import type { BlogStats, Reaction } from "../../../types/blog";
 
-type Reaction = "like" | "dislike";
-type Activity = {
-  views: number;
-  likes: number;
-  dislikes: number;
-  reaction: Reaction | null;
+type Activity = BlogStats & {
   commentCount: number;
   comments: { id: string; author: string; message: string; createdAt: string }[];
 };
 
-const storageKey = "portfolio-blog-visitor";
 const displayDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-let tabVisitor: string | undefined;
-
-function getVisitor() {
-  if (tabVisitor) return tabVisitor;
-  try {
-    const stored = localStorage.getItem(storageKey);
-    if (stored && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(stored)) return tabVisitor = stored;
-    tabVisitor = crypto.randomUUID();
-    localStorage.setItem(storageKey, tabVisitor);
-    return tabVisitor;
-  } catch {
-    return tabVisitor ??= crypto.randomUUID();
-  }
-}
-
-async function request(path: string, body?: object, signal?: AbortSignal) {
-  const headers = new Headers({ "X-Blog-Visitor": getVisitor() });
-  if (body) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${backendHost.replace(/\/+$/, "")}/api/blog/${path}`, {
-    method: body ? "POST" : "GET",
-    body: body && JSON.stringify(body),
-    headers,
-    cache: "no-store",
-    signal: AbortSignal.any([AbortSignal.timeout(6_000), ...(signal ? [signal] : [])]),
-  });
-  if (!response.ok) {
-    const result = await response.json().catch(() => null);
-    throw new Error(result?.detail || "Blog activity is temporarily unavailable.");
-  }
-  return response;
-}
 
 export default function BlogActivity({ postId }: { postId: string }) {
   const [activity, setActivity] = useState<Activity>();
@@ -56,15 +20,15 @@ export default function BlogActivity({ postId }: { postId: string }) {
   const [error, setError] = useState("");
   const commentId = useRef<string | undefined>(undefined);
   const mounted = useRef(false);
-  const activityPath = `${postId}/activity`;
+  const activityPath = `/${postId}/activity`;
 
   useEffect(() => {
     const controller = new AbortController();
     mounted.current = true;
     async function load() {
       try {
-        await request(activityPath, { type: "view" }, controller.signal);
-        const response = await request(activityPath, undefined, controller.signal);
+        await blogRequest(activityPath, { type: "view" }, controller.signal);
+        const response = await blogRequest(activityPath, undefined, controller.signal);
         const data: Activity = await response.json();
         if (!controller.signal.aborted) setActivity(data);
       } catch {
@@ -83,7 +47,7 @@ export default function BlogActivity({ postId }: { postId: string }) {
     setError("");
     try {
       await action();
-      const data: Activity = await (await request(activityPath)).json();
+      const data: Activity = await (await blogRequest(activityPath)).json();
       if (mounted.current) setActivity(data);
     } catch (failure) {
       if (mounted.current) setError(failure instanceof Error ? failure.message : "Could not save your activity.");
@@ -94,7 +58,7 @@ export default function BlogActivity({ postId }: { postId: string }) {
 
   function react(reaction: Reaction) {
     void perform(async () => {
-      await request(activityPath, { type: "reaction", reaction: activity?.reaction === reaction ? null : reaction });
+      await blogRequest(activityPath, { type: "reaction", reaction: activity?.reaction === reaction ? null : reaction });
     });
   }
 
@@ -102,7 +66,7 @@ export default function BlogActivity({ postId }: { postId: string }) {
     event.preventDefault();
     commentId.current ??= crypto.randomUUID();
     void perform(async () => {
-      await request(`${postId}/comments`, { id: commentId.current, author, message });
+      await blogRequest(`/${postId}/comments`, { id: commentId.current, author, message });
       if (mounted.current) {
         setMessage("");
         commentId.current = undefined;

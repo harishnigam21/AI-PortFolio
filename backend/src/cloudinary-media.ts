@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { v2 as cloudinary, type UploadApiOptions, type UploadApiResponse } from "cloudinary";
 
 export const maximumImageSize = 8 * 1024 * 1024;
-export const portfolioFolders = ["pic", "certificates", "projects", "client-websites"] as const;
+export const portfolioFolders = ["pic", "certificates", "projects", "client-websites", "blog"] as const;
 export type PortfolioFolder = typeof portfolioFolders[number];
 export const portfolioFolderPath = (folder: PortfolioFolder) => `portfolio/${folder}`;
 let folderMode: Promise<"dynamic" | "fixed"> | undefined;

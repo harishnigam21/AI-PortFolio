@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ReadmeViewer from "../../../components/ReadmeViewer";
+import BlogCoverImage from "../../../components/BlogCoverImage";
+import type { BlogCover } from "../../../types/blog";
 import { backendUrl } from "../../../services/portfolio";
 import BlogActivity from "./BlogActivity";
 
-type BlogPost = { id: string; title: string; summary: string; content: string; publishedAt: string };
+type BlogPost = { id: string; title: string; summary: string; content: string; publishedAt: string; cover?: BlogCover };
 type Props = { params: Promise<{ id: string }> };
 const date = new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" });
 
@@ -38,6 +40,7 @@ export default async function PostPage({ params }: Props) {
           <h1 className="section-heading">{post.title}</h1>
           <p>{post.summary}</p>
         </header>
+        {post.cover && <BlogCoverImage cover={post.cover} wide />}
         <ReadmeViewer content={post.content} />
       </article>
       <BlogActivity key={post.id} postId={post.id} />
