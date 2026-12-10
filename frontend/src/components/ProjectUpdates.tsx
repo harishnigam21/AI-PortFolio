@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { HiOutlineBell, HiOutlineSpeakerWave, HiOutlineSpeakerXMark } from "react-icons/hi2";
+import {
+  HiOutlineBell,
+  HiOutlineSpeakerWave,
+  HiOutlineSpeakerXMark,
+} from "react-icons/hi2";
 import { backendHost } from "../services/api";
 
 interface UpdateDetails {
@@ -11,14 +15,37 @@ interface UpdateDetails {
   message: string;
   url: string;
   committedAt: string;
+  notifiedAt?: string;
 }
 
 type BlogUpdate = UpdateDetails & { kind: "blog" };
-type ProjectUpdate = BlogUpdate | (UpdateDetails & { kind?: "commit"; repository: string; branch: string });
+type ProjectUpdate =
+  | BlogUpdate
+  | (UpdateDetails & { kind?: "commit"; repository: string; branch: string });
+type UpdatePage = { updates: ProjectUpdate[]; nextCursor: string | null };
+type HistoryPage = { data: UpdatePage; cursors: string[] };
 
 const seenKey = "portfolio-last-seen-update";
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
+const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 const updatesUrl = `${backendHost.replace(/\/+$/, "")}/api/updates`;
+
+async function fetchPage(
+  signal: AbortSignal,
+  cursor?: string,
+): Promise<UpdatePage> {
+  const query = new URLSearchParams({ paginated: "1" });
+  if (cursor) query.set("cursor", cursor);
+  const response = await fetch(`${updatesUrl}?${query}`, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Could not load updates");
+  const result: UpdatePage | ProjectUpdate[] = await response.json();
+  return Array.isArray(result)
+    ? { updates: result.slice(0, 10), nextCursor: null }
+    : result;
+}
 
 function seenUpdate() {
   try {
@@ -48,10 +75,14 @@ function playUpdateChime(audio: AudioContext) {
   volume.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
   tone.connect(volume);
   volume.connect(audio.destination);
-  tone.addEventListener("ended", () => {
-    tone.disconnect();
-    volume.disconnect();
-  }, { once: true });
+  tone.addEventListener(
+    "ended",
+    () => {
+      tone.disconnect();
+      volume.disconnect();
+    },
+    { once: true },
+  );
   tone.start(start);
   tone.stop(start + 0.28);
 }
@@ -60,12 +91,69 @@ export default function ProjectUpdates() {
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
   const audio = useRef<AudioContext | null>(null);
-  const [updates, setUpdates] = useState<ProjectUpdate[]>();
+  const historyRequest = useRef<AbortController | null>(null);
+  const readingLatest = useRef(true);
+  const [latestPage, setLatestPage] = useState<UpdatePage>();
+  const [history, setHistory] = useState<HistoryPage>();
+  const [pagePending, setPagePending] = useState(false);
+  const [pageError, setPageError] = useState(false);
   const [unread, setUnread] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [soundUnavailable, setSoundUnavailable] = useState(false);
   const [blogNotice, setBlogNotice] = useState<BlogUpdate>();
+  const page = history?.data ?? latestPage;
+  const pageNumber = (history?.cursors.length ?? 0) + 1;
+  const groups = new Map<string, ProjectUpdate[]>();
+  for (const update of page?.updates ?? []) {
+    const date = dateFormat.format(
+      new Date(update.notifiedAt ?? update.committedAt),
+    );
+    const group = groups.get(date);
+    if (group) group.push(update);
+    else groups.set(date, [update]);
+  }
+
+  function showLatest() {
+    historyRequest.current?.abort();
+    historyRequest.current = null;
+    readingLatest.current = true;
+    setHistory(undefined);
+    setPagePending(false);
+    setPageError(false);
+    const latest = latestPage?.updates[0]?.id;
+    if (latest) markSeen(latest);
+    setUnread(false);
+  }
+
+  async function showPage(cursors: string[]) {
+    const cursor = cursors.at(-1);
+    if (!cursor) {
+      showLatest();
+      panel.current?.scrollTo(0, 0);
+      return;
+    }
+
+    historyRequest.current?.abort();
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    setPagePending(true);
+    setPageError(false);
+    try {
+      const data = await fetchPage(controller.signal, cursor);
+      if (controller.signal.aborted) return;
+      readingLatest.current = false;
+      setHistory({ data, cursors });
+      panel.current?.scrollTo(0, 0);
+    } catch {
+      if (!controller.signal.aborted) setPageError(true);
+    } finally {
+      if (!controller.signal.aborted) {
+        historyRequest.current = null;
+        setPagePending(false);
+      }
+    }
+  }
 
   useEffect(() => {
     if (!blogNotice) return;
@@ -86,7 +174,8 @@ export default function ProjectUpdates() {
         audio.current = null;
         setSoundUnavailable(true);
       }
-      if (context && context.state !== "closed") void context.close().catch(() => {});
+      if (context && context.state !== "closed")
+        void context.close().catch(() => {});
     }
   }, []);
 
@@ -130,27 +219,32 @@ export default function ProjectUpdates() {
       const controller = new AbortController();
       pending = controller;
       try {
-        const response = await fetch(updatesUrl, {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
-          cache: "no-store",
-        });
-        if (!response.ok) throw new Error("Could not load project updates");
-        const records: ProjectUpdate[] = await response.json();
+        const data = await fetchPage(controller.signal);
         if (controller.signal.aborted) return;
+        const records = data.updates;
         const latest = records[0]?.id ?? null;
-        if (previousUpdate !== undefined && latest && latest !== previousUpdate && audio.current) {
+        if (
+          previousUpdate !== undefined &&
+          latest &&
+          latest !== previousUpdate &&
+          audio.current
+        ) {
           playUpdateChime(audio.current);
         }
         previousUpdate = latest;
         if (previousIds) {
           const knownIds = previousIds;
-          const newPost = records.find((record): record is BlogUpdate => record.kind === "blog" && !knownIds.has(record.id));
+          const newPost = records.find(
+            (record): record is BlogUpdate =>
+              record.kind === "blog" && !knownIds.has(record.id),
+          );
           if (newPost) announce(newPost);
         }
         previousIds = new Set(records.map((record) => record.id));
-        const open = panel.current?.matches(":popover-open");
+        const open =
+          readingLatest.current && panel.current?.matches(":popover-open");
         if (open && latest) markSeen(latest);
-        setUpdates(records);
+        setLatestPage(data);
         setUnread(Boolean(!open && latest && latest !== seenUpdate()));
         setUnavailable(false);
       } catch {
@@ -163,8 +257,13 @@ export default function ProjectUpdates() {
     events.addEventListener("update", (event: MessageEvent<string>) => {
       try {
         const update = JSON.parse(event.data);
-        if (update?.kind === "blog" && typeof update.id === "string" && typeof update.message === "string"
-          && typeof update.url === "string" && /^\/blog\/[a-f0-9-]{36}$/i.test(update.url)) {
+        if (
+          update?.kind === "blog" &&
+          typeof update.id === "string" &&
+          typeof update.message === "string" &&
+          typeof update.url === "string" &&
+          /^\/blog\/[a-f0-9-]{36}$/i.test(update.url)
+        ) {
           announce(update);
         }
       } catch {
@@ -179,6 +278,7 @@ export default function ProjectUpdates() {
       events.close();
       window.clearInterval(poll);
       pending?.abort();
+      historyRequest.current?.abort();
       const context = audio.current;
       audio.current = null;
       if (context) void context.close().catch(() => {});
@@ -205,10 +305,9 @@ export default function ProjectUpdates() {
         role="region"
         aria-labelledby={`${id}-title`}
         onToggle={(event) => {
-          const latest = updates?.[0]?.id;
-          if (latest && event.currentTarget.matches(":popover-open")) {
-            markSeen(latest);
-            setUnread(false);
+          if (event.currentTarget.matches(":popover-open")) {
+            showLatest();
+            event.currentTarget.scrollTo(0, 0);
           }
         }}
       >
@@ -219,45 +318,129 @@ export default function ProjectUpdates() {
               type="button"
               aria-label="Notification sound"
               aria-pressed={soundEnabled}
-              title={soundEnabled ? "Mute notification sound" : "Enable notification sound"}
+              title={
+                soundEnabled
+                  ? "Mute notification sound"
+                  : "Enable notification sound"
+              }
               onClick={toggleSound}
             >
-              {soundEnabled ? <HiOutlineSpeakerWave aria-hidden="true" /> : <HiOutlineSpeakerXMark aria-hidden="true" />}
+              {soundEnabled ? (
+                <HiOutlineSpeakerWave aria-hidden="true" />
+              ) : (
+                <HiOutlineSpeakerXMark aria-hidden="true" />
+              )}
             </button>
-            <button type="button" popoverTarget={id} popoverTargetAction="hide" aria-label="Close project updates">×</button>
+            <button
+              type="button"
+              popoverTarget={id}
+              popoverTargetAction="hide"
+              aria-label="Close project updates"
+            >
+              ×
+            </button>
           </div>
         </div>
-        <div className="updates-feed" aria-live="polite">
-          {soundUnavailable && <p>Notification sound is unavailable in this browser.</p>}
-          {unavailable && <p>Updates are temporarily unavailable.</p>}
-          {!unavailable && !updates && <p>Loading updates…</p>}
-          {!unavailable && updates?.length === 0 && <p>No updates yet.</p>}
-          {Boolean(updates?.length) && (
-            <ul>
-              {updates?.map((update) => (
-                <li key={update.id}>
-                  {update.kind === "blog" ? (
-                    <><Link href={update.url}>{update.message}</Link><p>Blog post</p></>
-                  ) : (
-                    <><a href={update.url} target="_blank" rel="noreferrer">{update.message}</a><p>{update.repository} · {update.branch}</p></>
-                  )}
-                  <time dateTime={update.committedAt}>{dateFormat.format(new Date(update.committedAt))}</time>
-                </li>
-              ))}
-            </ul>
+        <div className="updates-feed overflow-x-hidden" aria-live="polite">
+          {soundUnavailable && (
+            <p>Notification sound is unavailable in this browser.</p>
           )}
+          {((unavailable && !history) || pageError) && (
+            <p>Could not load updates. Try again in a moment.</p>
+          )}
+          {!unavailable && !page && <p>Loading updates…</p>}
+          {page?.updates.length === 0 && <p>No updates on this page.</p>}
+          {[...groups].map(([date, records]) => (
+            <div key={date}>
+              <h3 className="updates-date">{date}</h3>
+              <ul>
+                {records.map((update) => {
+                  const timestamp = update.notifiedAt ?? update.committedAt;
+                  return (
+                    <li key={update.id}>
+                      {update.kind === "blog" ? (
+                        <div className="break-all line-clamp-1">
+                          <span className="blognotify">
+                            Blog -{" "}
+                          </span>
+                          <Link href={update.url}>{update.message}</Link>
+                        </div>
+                      ) : (
+                        <>
+                          <a
+                            href={update.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="break-all line-clamp-1"
+                          >
+                            {update.message}
+                          </a>
+                          <p className="break-all line-clamp-1">
+                            {update.repository} · {update.branch}
+                          </p>
+                        </>
+                      )}
+                      <time dateTime={timestamp}>
+                        {timeFormat.format(new Date(timestamp))}
+                      </time>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </div>
+        {(history || page?.nextCursor) && (
+          <nav
+            className="updates-pagination"
+            aria-label="Notification pages"
+            aria-busy={pagePending}
+          >
+            <button
+              type="button"
+              disabled={!history || pagePending}
+              onClick={() => void showPage(history?.cursors.slice(0, -1) ?? [])}
+            >
+              Previous
+            </button>
+            <span aria-live="polite">
+              {pagePending ? "Loading…" : `Page ${pageNumber}`}
+            </span>
+            <button
+              type="button"
+              disabled={!page?.nextCursor || pagePending}
+              onClick={() => {
+                if (page?.nextCursor)
+                  void showPage([...(history?.cursors ?? []), page.nextCursor]);
+              }}
+            >
+              Next
+            </button>
+          </nav>
+        )}
       </div>
-      {blogNotice && createPortal(
-        <aside className="blog-notice" aria-label="Blog notification">
-          <div role="status">
-            <p>New blog post</p>
-            <Link href={blogNotice.url} onClick={() => setBlogNotice(undefined)}>{blogNotice.message}</Link>
-          </div>
-          <button type="button" aria-label="Dismiss blog notification" onClick={() => setBlogNotice(undefined)}>×</button>
-        </aside>,
-        document.body,
-      )}
+      {blogNotice &&
+        createPortal(
+          <aside className="blog-notice" aria-label="Blog notification">
+            <div role="status">
+              <p>New blog post</p>
+              <Link
+                href={blogNotice.url}
+                onClick={() => setBlogNotice(undefined)}
+              >
+                {blogNotice.message}
+              </Link>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss blog notification"
+              onClick={() => setBlogNotice(undefined)}
+            >
+              ×
+            </button>
+          </aside>,
+          document.body,
+        )}
     </>
   );
 }

@@ -16,7 +16,7 @@ export default function BlogLayout({ children }: { children: ReactNode }) {
         <div className="site-shell header-inner">
           <Link href="/" className="brand">Harish Nigam</Link>
           <nav className="header-actions" aria-label="Blog">
-            <Link href="/blog" className="header-utility">Blog</Link>
+            <Link href="/" className="header-utility">Folio</Link>
             <ProjectUpdates />
             <ThemeToggle />
           </nav>

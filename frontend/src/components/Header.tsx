@@ -3,7 +3,7 @@
 import { portfolioImage } from "../services/portfolio-image";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { HiOutlineDocumentText } from "react-icons/hi2";
+import { HiOutlineBars3, HiOutlineDocumentText, HiOutlineXMark } from "react-icons/hi2";
 import { list } from "../assets/myFunc/navlist";
 import ThemeToggle from "./ThemeToggle";
 import LoadingImage from "./LoadingImage";
@@ -19,9 +19,11 @@ export default function Header({
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const header = useRef<HTMLElement>(null);
-  const links = list.filter(
-    ({ path }) => path !== "#home" && path !== "#contact",
-  );
+  const navigation = useRef<HTMLDialogElement>(null);
+
+  function closeNavigation() {
+    navigation.current?.close();
+  }
 
   useEffect(() => {
     let lastY = Math.max(0, window.scrollY);
@@ -45,7 +47,7 @@ export default function Header({
   return (
     <header ref={header} className="site-header" data-hidden={hidden && !open}>
       <div className="site-shell header-inner">
-        <a className="brand" href="#home" onClick={() => setOpen(false)}>
+        <a className="brand" href="#home">
           <LoadingImage
             className="brand-image"
             src={portfolioImage(image)}
@@ -57,59 +59,61 @@ export default function Header({
             {name}
           </span>
         </a>
-        <nav
-          id="portfolio-navigation"
-          className="site-nav"
-          aria-label="Portfolio"
-          data-open={open}
-        >
-          {links.map(({ id, name, path }) => (
-            <a key={id} href={path} onClick={() => setOpen(false)}>
-              {name}
-            </a>
-          ))}
-          <Link href="/blog" onClick={() => setOpen(false)}>Blog</Link>
-          <a
-            className="nav-contact"
-            href="#contact"
-            onClick={() => setOpen(false)}
-          >
-            Contact <span aria-hidden="true">↗</span>
-          </a>
-          <Link
-            className="mobile-admin-link"
-            href="/admin"
-            onClick={() => setOpen(false)}
-          >
-            Admin <span aria-hidden="true">↗</span>
-          </Link>
+        <nav className="site-nav" aria-label="Primary">
+          <a href="#projects">Projects</a>
+          <a href="#about">About</a>
+          <Link href="/blog">Blog</Link>
+          <a href="#contact">Contact</a>
         </nav>
         <div className="header-actions">
-          <Link className="header-utility desktop-admin-link" href="/admin">
-            Admin <span aria-hidden="true">↗</span>
-          </Link>
-          <Link
-            className="header-utility header-resume-link"
-            href="/resume"
-            aria-label="View resume"
-            title="View resume"
-          >
-            <HiOutlineDocumentText aria-hidden="true" />
-            <span>Resume</span>
-          </Link>
           <ProjectUpdates />
-          <ThemeToggle />
           <button
-            className="menu-toggle"
+            className="header-utility menu-toggle"
             type="button"
             aria-expanded={open}
             aria-controls="portfolio-navigation"
-            onClick={() => setOpen(!open)}
+            aria-haspopup="dialog"
+            aria-label="Open navigation"
+            title="Open navigation"
+            onClick={() => {
+              navigation.current?.showModal();
+              setOpen(true);
+            }}
           >
-            {open ? "Close" : "Menu"}
+            <HiOutlineBars3 aria-hidden="true" />
           </button>
         </div>
       </div>
+      <dialog
+        ref={navigation}
+        id="portfolio-navigation"
+        className="header-drawer"
+        aria-labelledby="portfolio-navigation-title"
+        onClose={() => setOpen(false)}
+        onClick={(event) => {
+          if (event.currentTarget === event.target) closeNavigation();
+        }}
+      >
+        <div className="header-drawer-content">
+          <div className="header-drawer-heading">
+            <h2 id="portfolio-navigation-title">Menu</h2>
+            <button className="header-utility menu-toggle" type="button" aria-label="Close navigation" onClick={closeNavigation}>
+              <HiOutlineXMark aria-hidden="true" />
+            </button>
+          </div>
+          <nav className="header-drawer-links" aria-label="Portfolio sections">
+            {list.map(({ id, name, path }) => <a key={id} href={path} onClick={closeNavigation}>{name}</a>)}
+            <Link href="/blog" onClick={closeNavigation}>Blog</Link>
+          </nav>
+          <div className="header-drawer-tools">
+            <Link className="header-utility" href="/resume" onClick={closeNavigation}>
+              <HiOutlineDocumentText aria-hidden="true" /> Resume
+            </Link>
+            <Link className="header-utility" href="/admin" onClick={closeNavigation}>Admin</Link>
+            <ThemeToggle />
+          </div>
+        </div>
+      </dialog>
     </header>
   );
 }

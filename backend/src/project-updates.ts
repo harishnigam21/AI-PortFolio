@@ -19,6 +19,21 @@ const pushSchema = z.object({
     timestamp: z.iso.datetime({ offset: true }),
   })).max(2048),
 });
+const pageSize = 10;
+const cursorSchema = z.object({
+  snapshot: z.iso.datetime(),
+  commits: z.number().int().nonnegative(),
+  blogs: z.number().int().nonnegative(),
+});
+
+function readCursor(value: unknown) {
+  if (typeof value !== "string" || !/^[\w-]{1,256}$/.test(value)) return;
+  try {
+    return cursorSchema.safeParse(JSON.parse(Buffer.from(value, "base64url").toString("utf8"))).data;
+  } catch {
+    return;
+  }
+}
 
 interface ProjectUpdate {
   _id: string;
@@ -41,7 +56,7 @@ export function createProjectUpdatesRouter(db: Db, secret?: string) {
   const updates = db.collection<ProjectUpdate>("project_updates");
   const streams = new Set<Response>();
   const newestFirst = { receivedAt: -1, committedAt: -1, _id: -1 } as const;
-  let feedIndex: Promise<string> | undefined;
+  let feedIndex: Promise<string[]> | undefined;
 
   function notify(update?: BlogNotification) {
     const event = `event: update\ndata: ${JSON.stringify(update ?? {})}\n\n`;
@@ -89,26 +104,45 @@ export function createProjectUpdatesRouter(db: Db, secret?: string) {
     return response.sendStatus(204);
   });
 
-  router.get("/updates", async (_request, response) => {
-    feedIndex ??= updates.createIndex(newestFirst).catch((error: unknown) => {
+  router.get("/updates", async (request, response) => {
+    const paginated = request.query.paginated === "1";
+    const cursor = request.query.cursor === undefined
+      ? { snapshot: new Date().toISOString(), commits: 0, blogs: 0 }
+      : readCursor(request.query.cursor);
+    if (!cursor) return response.status(400).json({ detail: "Invalid notification page." });
+
+    const posts = blogPosts(db);
+    feedIndex ??= Promise.all([updates.createIndex(newestFirst), posts.createIndex(blogSort)]).catch((error: unknown) => {
       feedIndex = undefined;
       throw error;
     });
     await feedIndex;
+    const snapshot = new Date(cursor.snapshot);
+    const limit = paginated ? pageSize + 1 : 20;
     const [commits, blogs] = await Promise.all([
-      updates.find().sort(newestFirst).limit(20).toArray(),
-      blogPosts(db).find({}, { projection: { notification: 1, publishedAt: 1 } }).sort(blogSort).limit(20).toArray(),
+      updates.find({ receivedAt: { $lte: snapshot } }).sort(newestFirst).skip(cursor.commits).limit(limit).toArray(),
+      posts.find({ publishedAt: { $lte: snapshot } }, { projection: { notification: 1, publishedAt: 1 } })
+        .sort(blogSort).skip(cursor.blogs).limit(limit).toArray(),
     ]);
     const feed = [
-      ...commits.map(({ _id, receivedAt, ...record }) => ({
-        at: receivedAt,
-        update: { id: _id, kind: "commit" as const, ...record },
-      })),
-      ...blogs.map((post) => ({ at: post.publishedAt, update: post.notification })),
-    ].sort((a, b) => b.at.getTime() - a.at.getTime()
-      || b.update.committedAt.getTime() - a.update.committedAt.getTime()
-      || b.update.id.localeCompare(a.update.id));
-    response.set("Cache-Control", "no-store").json(feed.slice(0, 20).map(({ update }) => update));
+      ...commits.map(({ _id, receivedAt, ...record }) => (
+        { id: _id, kind: "commit" as const, notifiedAt: receivedAt, ...record }
+      )),
+      ...blogs.map((post) => ({ ...post.notification, notifiedAt: post.publishedAt })),
+    ].sort((a, b) => b.notifiedAt.getTime() - a.notifiedAt.getTime()
+      || b.committedAt.getTime() - a.committedAt.getTime()
+      || (b.id > a.id ? 1 : -1));
+    response.set("Cache-Control", "no-store");
+    if (!paginated) return response.json(feed.slice(0, 20));
+
+    const page = feed.slice(0, pageSize);
+    const commitCount = page.filter(({ kind }) => kind === "commit").length;
+    const nextCursor = feed.length > pageSize ? Buffer.from(JSON.stringify({
+      snapshot: cursor.snapshot,
+      commits: cursor.commits + commitCount,
+      blogs: cursor.blogs + page.length - commitCount,
+    })).toString("base64url") : null;
+    return response.json({ updates: page, nextCursor });
   });
 
   router.get("/updates/events", (_request, response) => {
