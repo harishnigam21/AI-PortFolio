@@ -50,7 +50,18 @@ export async function formatProjectDetails(source: { long?: string; tech?: strin
   return { long: long || undefined, tech: [...new Set(tech)].join(", ") || undefined };
 }
 
-async function complete(messages: Message[], timeout: number, json = false): Promise<string> {
+export async function generateBlogDraft(notes: string): Promise<unknown> {
+  const reply = await complete([
+    {
+      role: "system",
+      content: "Turn the author's rough notes into an editable portfolio blog draft. Preserve the author's facts and language, and do not invent achievements, statistics, links, or experiences. Use Markdown headings and fenced code blocks where they help. Return a JSON object with title (at most 140 characters), summary (at most 350 characters), and content (Markdown, without repeating the title as its first heading).",
+    },
+    { role: "user", content: notes },
+  ], 28_000, true, 3_000);
+  return JSON.parse(reply) as unknown;
+}
+
+async function complete(messages: Message[], timeout: number, json = false, maxTokens = json ? 600 : 300): Promise<string> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is required");
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -63,7 +74,7 @@ async function complete(messages: Message[], timeout: number, json = false): Pro
     body: JSON.stringify({
       model: "openai/gpt-4o-mini",
       messages,
-      max_tokens: json ? 600 : 300,
+      max_tokens: maxTokens,
       ...(json && { response_format: { type: "json_object" } }),
     }),
   });

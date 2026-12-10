@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import express, { type Response } from "express";
 import type { Db } from "mongodb";
 import { z } from "zod";
+import { blogPosts, blogSort, type BlogNotification } from "./blog.js";
 
 const pushSchema = z.object({
   ref: z.string(),
@@ -42,6 +43,14 @@ export function createProjectUpdatesRouter(db: Db, secret?: string) {
   const newestFirst = { receivedAt: -1, committedAt: -1, _id: -1 } as const;
   let feedIndex: Promise<string> | undefined;
 
+  function notify(update?: BlogNotification) {
+    const event = `event: update\ndata: ${JSON.stringify(update ?? {})}\n\n`;
+    for (const stream of streams) {
+      if (stream.writableNeedDrain) stream.end();
+      else stream.write(event);
+    }
+  }
+
   router.post("/webhooks/github", express.raw({ type: "application/json", limit: "25mb", inflate: false }), async (request, response) => {
     if (!secret) return response.sendStatus(503);
     if (!Buffer.isBuffer(request.body)) return response.sendStatus(415);
@@ -76,9 +85,7 @@ export function createProjectUpdatesRouter(db: Db, secret?: string) {
       return { updateOne: { filter: { _id: record._id }, update: { $setOnInsert: record }, upsert: true } };
     }), { ordered: false });
 
-    if (write.upsertedCount > 0) {
-      for (const stream of streams) stream.write("event: update\ndata: {}\n\n");
-    }
+    if (write.upsertedCount > 0) notify();
     return response.sendStatus(204);
   });
 
@@ -88,11 +95,20 @@ export function createProjectUpdatesRouter(db: Db, secret?: string) {
       throw error;
     });
     await feedIndex;
-    const records = await updates.find().sort(newestFirst).limit(20).toArray();
-    response.set("Cache-Control", "no-store").json(records.map(({ _id, receivedAt, ...record }) => ({
-      id: _id,
-      ...record,
-    })));
+    const [commits, blogs] = await Promise.all([
+      updates.find().sort(newestFirst).limit(20).toArray(),
+      blogPosts(db).find({}, { projection: { notification: 1, publishedAt: 1 } }).sort(blogSort).limit(20).toArray(),
+    ]);
+    const feed = [
+      ...commits.map(({ _id, receivedAt, ...record }) => ({
+        at: receivedAt,
+        update: { id: _id, kind: "commit" as const, ...record },
+      })),
+      ...blogs.map((post) => ({ at: post.publishedAt, update: post.notification })),
+    ].sort((a, b) => b.at.getTime() - a.at.getTime()
+      || b.update.committedAt.getTime() - a.update.committedAt.getTime()
+      || b.update.id.localeCompare(a.update.id));
+    response.set("Cache-Control", "no-store").json(feed.slice(0, 20).map(({ update }) => update));
   });
 
   router.get("/updates/events", (_request, response) => {
@@ -115,7 +131,7 @@ export function createProjectUpdatesRouter(db: Db, secret?: string) {
   }, 20_000);
   heartbeat.unref();
 
-  return { router, closeStreams() {
+  return { router, notify, closeStreams() {
     clearInterval(heartbeat);
     for (const stream of streams) stream.end();
   } };

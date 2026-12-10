@@ -9,6 +9,7 @@ import { buildResume } from "./resume-content.js";
 import { generateResumePdf } from "./resume-pdf.js";
 import { createAdminRouter } from "./admin.js";
 import { createProjectUpdatesRouter } from "./project-updates.js";
+import { createBlogRouter } from "./blog.js";
 
 const { MONGO_URL, DB_NAME, FRONTEND_HOST, PORT } = process.env;
 if (!MONGO_URL || !DB_NAME) throw new Error("MONGO_URL and DB_NAME are required");
@@ -21,7 +22,8 @@ app.use(cors({ origin: frontendOrigin, credentials: true }));
 const projectUpdates = createProjectUpdatesRouter(db, process.env.GITHUB_WEBHOOK_SECRET);
 app.use("/api", projectUpdates.router);
 app.use(express.json({ limit: "1mb" }));
-app.use("/api/admin", createAdminRouter(db, frontendOrigin));
+app.use("/api/admin", createAdminRouter(db, frontendOrigin, projectUpdates.notify));
+app.use("/api/blog", createBlogRouter(db));
 
 app.get("/", (_request, response) => {
   response.json({ message: "PortFolio Backend is running" });

@@ -68,6 +68,7 @@ export default function Header({
               {name}
             </a>
           ))}
+          <Link href="/blog" onClick={() => setOpen(false)}>Blog</Link>
           <a
             className="nav-contact"
             href="#contact"

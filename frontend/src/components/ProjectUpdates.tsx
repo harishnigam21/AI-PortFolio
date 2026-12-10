@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
 import { HiOutlineBell, HiOutlineSpeakerWave, HiOutlineSpeakerXMark } from "react-icons/hi2";
 import { backendHost } from "../services/api";
 
-interface ProjectUpdate {
+interface UpdateDetails {
   id: string;
-  repository: string;
-  branch: string;
   message: string;
   url: string;
   committedAt: string;
 }
+
+type BlogUpdate = UpdateDetails & { kind: "blog" };
+type ProjectUpdate = BlogUpdate | (UpdateDetails & { kind?: "commit"; repository: string; branch: string });
 
 const seenKey = "portfolio-last-seen-update";
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -62,6 +65,13 @@ export default function ProjectUpdates() {
   const [unavailable, setUnavailable] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [soundUnavailable, setSoundUnavailable] = useState(false);
+  const [blogNotice, setBlogNotice] = useState<BlogUpdate>();
+
+  useEffect(() => {
+    if (!blogNotice) return;
+    const timeout = window.setTimeout(() => setBlogNotice(undefined), 10_000);
+    return () => window.clearTimeout(timeout);
+  }, [blogNotice]);
 
   const unlockSound = useCallback(async () => {
     if (audio.current?.state === "running") return;
@@ -106,6 +116,14 @@ export default function ProjectUpdates() {
   useEffect(() => {
     let pending: AbortController | undefined;
     let previousUpdate: string | null | undefined;
+    let previousIds: Set<string> | undefined;
+    let announcedBlogId: string | undefined;
+
+    function announce(post: BlogUpdate) {
+      if (announcedBlogId === post.id) return;
+      announcedBlogId = post.id;
+      setBlogNotice(post);
+    }
 
     async function refresh() {
       pending?.abort();
@@ -124,6 +142,12 @@ export default function ProjectUpdates() {
           playUpdateChime(audio.current);
         }
         previousUpdate = latest;
+        if (previousIds) {
+          const knownIds = previousIds;
+          const newPost = records.find((record): record is BlogUpdate => record.kind === "blog" && !knownIds.has(record.id));
+          if (newPost) announce(newPost);
+        }
+        previousIds = new Set(records.map((record) => record.id));
         const open = panel.current?.matches(":popover-open");
         if (open && latest) markSeen(latest);
         setUpdates(records);
@@ -136,7 +160,18 @@ export default function ProjectUpdates() {
 
     const events = new EventSource(`${updatesUrl}/events`);
     events.addEventListener("open", refresh);
-    events.addEventListener("update", refresh);
+    events.addEventListener("update", (event: MessageEvent<string>) => {
+      try {
+        const update = JSON.parse(event.data);
+        if (update?.kind === "blog" && typeof update.id === "string" && typeof update.message === "string"
+          && typeof update.url === "string" && /^\/blog\/[a-f0-9-]{36}$/i.test(update.url)) {
+          announce(update);
+        }
+      } catch {
+        // An invalid event payload can still trigger a feed refresh.
+      }
+      void refresh();
+    });
     const poll = window.setInterval(refresh, 60_000);
     void refresh();
 
@@ -156,8 +191,8 @@ export default function ProjectUpdates() {
         className="header-utility updates-toggle"
         type="button"
         popoverTarget={id}
-        aria-label={unread ? "Project updates, unread" : "Project updates"}
-        title="Project updates"
+        aria-label={unread ? "Updates, unread" : "Updates"}
+        title="Updates"
       >
         <HiOutlineBell aria-hidden="true" />
         {unread && <span className="updates-unread" aria-hidden="true" />}
@@ -178,7 +213,7 @@ export default function ProjectUpdates() {
         }}
       >
         <div className="updates-heading">
-          <h2 id={`${id}-title`}>Project updates</h2>
+          <h2 id={`${id}-title`}>Updates</h2>
           <div className="updates-heading-actions">
             <button
               type="button"
@@ -194,15 +229,18 @@ export default function ProjectUpdates() {
         </div>
         <div className="updates-feed" aria-live="polite">
           {soundUnavailable && <p>Notification sound is unavailable in this browser.</p>}
-          {unavailable && <p>Project updates are temporarily unavailable.</p>}
+          {unavailable && <p>Updates are temporarily unavailable.</p>}
           {!unavailable && !updates && <p>Loading updates…</p>}
-          {!unavailable && updates?.length === 0 && <p>No project updates yet.</p>}
+          {!unavailable && updates?.length === 0 && <p>No updates yet.</p>}
           {Boolean(updates?.length) && (
             <ul>
               {updates?.map((update) => (
                 <li key={update.id}>
-                  <a href={update.url} target="_blank" rel="noreferrer">{update.message}</a>
-                  <p>{update.repository} · {update.branch}</p>
+                  {update.kind === "blog" ? (
+                    <><Link href={update.url}>{update.message}</Link><p>Blog post</p></>
+                  ) : (
+                    <><a href={update.url} target="_blank" rel="noreferrer">{update.message}</a><p>{update.repository} · {update.branch}</p></>
+                  )}
                   <time dateTime={update.committedAt}>{dateFormat.format(new Date(update.committedAt))}</time>
                 </li>
               ))}
@@ -210,6 +248,16 @@ export default function ProjectUpdates() {
           )}
         </div>
       </div>
+      {blogNotice && createPortal(
+        <aside className="blog-notice" aria-label="Blog notification">
+          <div role="status">
+            <p>New blog post</p>
+            <Link href={blogNotice.url} onClick={() => setBlogNotice(undefined)}>{blogNotice.message}</Link>
+          </div>
+          <button type="button" aria-label="Dismiss blog notification" onClick={() => setBlogNotice(undefined)}>×</button>
+        </aside>,
+        document.body,
+      )}
     </>
   );
 }

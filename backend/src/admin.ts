@@ -6,6 +6,7 @@ import { z } from "zod";
 import { cloudinaryConfigured, isSupportedImage, maximumImageSize, portfolioFolders, uploadPortfolioImage } from "./cloudinary-media.js";
 import { getPortfolioSnapshot, savePortfolio } from "./portfolio-store.js";
 import { portfolioSchema } from "./portfolio-validation.js";
+import { createBlogAdminRouter, type BlogNotification } from "./blog.js";
 
 const sessionCookie = "portfolio_admin";
 const sessionDuration = 8 * 60 * 60 * 1000;
@@ -28,7 +29,7 @@ async function dailyCounts(db: Db, collection: string, field: string, since: Dat
   ]).toArray();
 }
 
-export function createAdminRouter(db: Db, frontendOrigin: string) {
+export function createAdminRouter(db: Db, frontendOrigin: string, notify: (update: BlogNotification) => void) {
   const router = Router();
   const sessions = db.collection<{ _id: string; expiresAt: Date }>("admin_sessions");
   const password = process.env.ADMIN_PASSWORD;
@@ -86,6 +87,7 @@ export function createAdminRouter(db: Db, frontendOrigin: string) {
     }
     response.status(401).json({ detail: "Sign in to access the dashboard." });
   });
+  router.use(createBlogAdminRouter(db, notify));
 
   router.get("/portfolio", async (_request, response) => {
     response.json({ ...await getPortfolioSnapshot(db), cloudinaryConfigured: cloudinaryConfigured() });

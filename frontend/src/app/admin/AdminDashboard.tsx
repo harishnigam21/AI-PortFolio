@@ -6,6 +6,7 @@ import { HiArrowPath } from "react-icons/hi2";
 import type { Portfolio } from "../../../../backend/src/portfolio-data";
 import PortfolioEditor, { updateField } from "./PortfolioEditor";
 import { sections } from "./editor-fields";
+import ProjectUpdates from "../../components/ProjectUpdates";
 
 export interface Snapshot {
   data: Portfolio;
@@ -19,6 +20,12 @@ interface Analytics {
   visits: { _id: string; count: number }[];
   chats: { _id: string; count: number }[];
   recentChats: { _id: string; created_at: string; messages: { role: string; content: string }[]; ai_response: string }[];
+}
+
+interface BlogDraft {
+  title: string;
+  summary: string;
+  content: string;
 }
 
 class AdminError extends Error {
@@ -45,7 +52,7 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
   const [draft, setDraft] = useState(initialSnapshot?.data);
   const [analytics, setAnalytics] = useState<Analytics>();
   const [sectionId, setSectionId] = useState("profile");
-  const [view, setView] = useState<"editor" | "analytics">("editor");
+  const [view, setView] = useState<"editor" | "analytics" | "blog">("editor");
   const [operation, setOperation] = useState("");
   const [password, setPassword] = useState("");
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | undefined>(
@@ -177,12 +184,16 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
           <Link href="/" className="admin-back">← Back to portfolio</Link>
           <h1>Portfolio admin</h1>
         </div>
-        <button type="button" className="portfolio-button secondary-button" onClick={signOut} disabled={Boolean(operation)}>Sign out</button>
+        <div className="header-actions">
+          <ProjectUpdates />
+          <button type="button" className="portfolio-button secondary-button" onClick={signOut} disabled={Boolean(operation)}>Sign out</button>
+        </div>
       </header>
 
       <div className="admin-workspace md:max-h-screen md:overflow-hidden">
         <nav className="admin-main-tabs" aria-label="Dashboard">
           <button type="button" aria-pressed={view === "editor"} onClick={() => setView("editor")} disabled={Boolean(operation)}>Portfolio</button>
+          <button type="button" aria-pressed={view === "blog"} onClick={() => setView("blog")} disabled={Boolean(operation)}>Blog</button>
           <button type="button" aria-pressed={view === "analytics"} onClick={showAnalytics} disabled={Boolean(operation)}>Analytics and chats</button>
         </nav>
 
@@ -219,7 +230,7 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
               </div>
             </section>
           </div>
-        ) : (
+        ) : view === "analytics" && (
           <div className="admin-analytics-scroll" role="region" aria-label="Analytics and chats" tabIndex={0}>
             <div className="admin-row admin-analytics-heading">
               <h2>Analytics and chats</h2>
@@ -232,8 +243,77 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
             {analytics && <AnalyticsPanel analytics={analytics} />}
           </div>
         )}
+        <div className="admin-analytics-scroll" hidden={view !== "blog"}>
+          {view === "blog" && message}
+          <BlogEditor perform={perform} busy={Boolean(operation)} />
+        </div>
       </div>
     </main>
+  );
+}
+
+function BlogEditor({ perform, busy }: {
+  perform: (label: string, task: () => Promise<void>) => Promise<void>;
+  busy: boolean;
+}) {
+  const [notes, setNotes] = useState("");
+  const [draft, setDraft] = useState<BlogDraft>({ title: "", summary: "", content: "" });
+  const [publishId, setPublishId] = useState<string>();
+  const [published, setPublished] = useState<string>();
+
+  function generate() {
+    if (draft.content && !window.confirm("Replace the current draft with a new AI draft?")) return;
+    void perform("Generating draft", async () => {
+      const generated = await request<BlogDraft>("blog-draft", json("POST", { notes }));
+      setDraft(generated);
+      setPublished(undefined);
+    });
+  }
+
+  function publish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const id = publishId ?? crypto.randomUUID();
+    setPublishId(id);
+    void perform("Publishing post", async () => {
+      const post = await request<{ id: string }>("blog", json("POST", { ...draft, id }));
+      setPublishId(undefined);
+      setPublished(post.id);
+      setDraft({ title: "", summary: "", content: "" });
+      setNotes("");
+    });
+  }
+
+  return (
+    <section className="admin-panel">
+      <h2>New blog post</h2>
+      <fieldset className="blog-form" disabled={busy}>
+        <label>
+          Rough notes for an AI draft
+          <textarea rows={4} maxLength={6_000} value={notes} onChange={(event) => setNotes(event.target.value)} />
+        </label>
+        <button className="portfolio-button secondary-button" type="button" onClick={generate} disabled={!notes.trim()}>
+          Generate editable draft
+        </button>
+      </fieldset>
+      <form className="blog-form" onSubmit={publish}>
+        <fieldset className="blog-form" disabled={busy}>
+          <label>
+            Title
+            <input required maxLength={140} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+          </label>
+          <label>
+            Summary
+            <textarea required rows={2} maxLength={350} value={draft.summary} onChange={(event) => setDraft({ ...draft, summary: event.target.value })} />
+          </label>
+          <label>
+            Article (Markdown)
+            <textarea required rows={12} maxLength={30_000} value={draft.content} onChange={(event) => setDraft({ ...draft, content: event.target.value })} />
+          </label>
+          <button className="portfolio-button primary-button" type="submit">Publish post</button>
+        </fieldset>
+      </form>
+      {published && <p role="status">Published. <Link href={`/blog/${published}`} className="underline">View post</Link></p>}
+    </section>
   );
 }
 

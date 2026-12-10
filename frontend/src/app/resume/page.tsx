@@ -3,6 +3,7 @@ import Link from "next/link";
 import { HiOutlineArrowDownTray } from "react-icons/hi2";
 import type { Resume } from "../../../../backend/src/resume-content";
 import { backendUrl } from "../../services/portfolio";
+import ProjectUpdates from "../../components/ProjectUpdates";
 import "./resume.css";
 
 export const metadata: Metadata = {
@@ -19,6 +20,7 @@ export default async function ResumePage() {
     <main className="resume-page">
       <div className="resume-toolbar">
         <Link className="portfolio-button secondary-button" href="/">&#8592; Back to portfolio</Link>
+        <ProjectUpdates />
         <a className="portfolio-button primary-button" href="/resume/download" download="Harish-Nigam-Resume.pdf">
           <HiOutlineArrowDownTray aria-hidden="true" /> Download PDF
         </a>

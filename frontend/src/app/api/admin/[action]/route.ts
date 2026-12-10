@@ -7,6 +7,8 @@ const methods: Record<string, string[]> = {
   portfolio: ["GET", "PUT"],
   upload: ["POST"],
   analytics: ["GET"],
+  blog: ["POST"],
+  "blog-draft": ["POST"],
 };
 
 function sameOrigin(request: NextRequest) {
