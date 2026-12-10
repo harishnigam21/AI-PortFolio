@@ -92,6 +92,9 @@
   border-top-color: var(--accent);
   border-radius: 50%;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .blog-draft-spinner { animation: blog-draft-spin .85s linear infinite; }
+}
 @keyframes blog-draft-spin { to { transform: rotate(360deg); } }
 .blog-media-controls {
   min-width: 0;
