@@ -8,6 +8,7 @@ import { withGitHubProjectDetails } from "./project-github.js";
 import { buildResume } from "./resume-content.js";
 import { generateResumePdf } from "./resume-pdf.js";
 import { createAdminRouter } from "./admin.js";
+import { createProjectUpdatesRouter } from "./project-updates.js";
 
 const { MONGO_URL, DB_NAME, FRONTEND_HOST, PORT } = process.env;
 if (!MONGO_URL || !DB_NAME) throw new Error("MONGO_URL and DB_NAME are required");
@@ -17,6 +18,8 @@ const db = client.db(DB_NAME);
 const app = express();
 const frontendOrigin = new URL(FRONTEND_HOST?.trim() || "http://localhost:3000").origin;
 app.use(cors({ origin: frontendOrigin, credentials: true }));
+const projectUpdates = createProjectUpdatesRouter(db, process.env.GITHUB_WEBHOOK_SECRET);
+app.use("/api", projectUpdates.router);
 app.use(express.json({ limit: "1mb" }));
 app.use("/api/admin", createAdminRouter(db, frontendOrigin));
 
@@ -109,6 +112,7 @@ const port = Number(PORT || 5000);
 const server = app.listen(port, () => console.info(`Portfolio API listening on port ${port}`));
 
 function shutdown() {
+  projectUpdates.closeStreams();
   server.close(() => {
     void client.close().catch((error) => {
       console.error("Failed to close MongoDB connection", error);

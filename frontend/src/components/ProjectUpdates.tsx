@@ -1,0 +1,200 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { HiOutlineBell, HiOutlineSpeakerWave, HiOutlineSpeakerXMark } from "react-icons/hi2";
+import { backendHost } from "../services/api";
+
+interface ProjectUpdate {
+  id: string;
+  repository: string;
+  branch: string;
+  message: string;
+  url: string;
+  committedAt: string;
+}
+
+const seenKey = "portfolio-last-seen-update";
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const updatesUrl = `${backendHost.replace(/\/+$/, "")}/api/updates`;
+
+function seenUpdate() {
+  try {
+    return localStorage.getItem(seenKey);
+  } catch {
+    return null;
+  }
+}
+
+function markSeen(id: string) {
+  try {
+    localStorage.setItem(seenKey, id);
+  } catch {
+    // The current tab still clears its badge.
+  }
+}
+
+function playUpdateChime(audio: AudioContext) {
+  if (audio.state !== "running") return;
+  const start = audio.currentTime;
+  const tone = audio.createOscillator();
+  const volume = audio.createGain();
+  tone.frequency.setValueAtTime(660, start);
+  tone.frequency.setValueAtTime(880, start + 0.1);
+  volume.gain.setValueAtTime(0, start);
+  volume.gain.linearRampToValueAtTime(0.08, start + 0.02);
+  volume.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+  tone.connect(volume);
+  volume.connect(audio.destination);
+  tone.addEventListener("ended", () => {
+    tone.disconnect();
+    volume.disconnect();
+  }, { once: true });
+  tone.start(start);
+  tone.stop(start + 0.28);
+}
+
+export default function ProjectUpdates() {
+  const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  const audio = useRef<AudioContext | null>(null);
+  const [updates, setUpdates] = useState<ProjectUpdate[]>();
+  const [unread, setUnread] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [soundUnavailable, setSoundUnavailable] = useState(false);
+
+  async function toggleSound() {
+    setSoundUnavailable(false);
+    if (audio.current) {
+      const context = audio.current;
+      audio.current = null;
+      setSoundEnabled(false);
+      void context.close().catch(() => {});
+      return;
+    }
+
+    let context: AudioContext | undefined;
+    try {
+      context = new AudioContext();
+      audio.current = context;
+      await context.resume();
+      if (audio.current === context) setSoundEnabled(true);
+    } catch {
+      if (!context || audio.current === context) {
+        audio.current = null;
+        setSoundUnavailable(true);
+      }
+      if (context && context.state !== "closed") void context.close().catch(() => {});
+    }
+  }
+
+  useEffect(() => {
+    let pending: AbortController | undefined;
+    let previousUpdate: string | null | undefined;
+
+    async function refresh() {
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
+      try {
+        const response = await fetch(updatesUrl, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Could not load project updates");
+        const records: ProjectUpdate[] = await response.json();
+        if (controller.signal.aborted) return;
+        const latest = records[0]?.id ?? null;
+        if (previousUpdate !== undefined && latest && latest !== previousUpdate && audio.current) {
+          playUpdateChime(audio.current);
+        }
+        previousUpdate = latest;
+        const open = panel.current?.matches(":popover-open");
+        if (open && latest) markSeen(latest);
+        setUpdates(records);
+        setUnread(Boolean(!open && latest && latest !== seenUpdate()));
+        setUnavailable(false);
+      } catch {
+        if (!controller.signal.aborted) setUnavailable(true);
+      }
+    }
+
+    const events = new EventSource(`${updatesUrl}/events`);
+    events.addEventListener("open", refresh);
+    events.addEventListener("update", refresh);
+    const poll = window.setInterval(refresh, 60_000);
+    void refresh();
+
+    return () => {
+      events.close();
+      window.clearInterval(poll);
+      pending?.abort();
+      const context = audio.current;
+      audio.current = null;
+      if (context) void context.close().catch(() => {});
+    };
+  }, []);
+
+  return (
+    <>
+      <button
+        className="header-utility updates-toggle"
+        type="button"
+        popoverTarget={id}
+        aria-label={unread ? "Project updates, unread" : "Project updates"}
+        title="Project updates"
+      >
+        <HiOutlineBell aria-hidden="true" />
+        {unread && <span className="updates-unread" aria-hidden="true" />}
+      </button>
+      <div
+        id={id}
+        ref={panel}
+        className="updates-panel"
+        popover="auto"
+        role="region"
+        aria-labelledby={`${id}-title`}
+        onToggle={(event) => {
+          const latest = updates?.[0]?.id;
+          if (latest && event.currentTarget.matches(":popover-open")) {
+            markSeen(latest);
+            setUnread(false);
+          }
+        }}
+      >
+        <div className="updates-heading">
+          <h2 id={`${id}-title`}>Project updates</h2>
+          <div className="updates-heading-actions">
+            <button
+              type="button"
+              aria-label="Notification sound"
+              aria-pressed={soundEnabled}
+              title={soundEnabled ? "Mute notification sound" : "Enable notification sound"}
+              onClick={toggleSound}
+            >
+              {soundEnabled ? <HiOutlineSpeakerWave aria-hidden="true" /> : <HiOutlineSpeakerXMark aria-hidden="true" />}
+            </button>
+            <button type="button" popoverTarget={id} popoverTargetAction="hide" aria-label="Close project updates">×</button>
+          </div>
+        </div>
+        <div className="updates-feed" aria-live="polite">
+          {soundUnavailable && <p>Notification sound is unavailable in this browser.</p>}
+          {unavailable && <p>Project updates are temporarily unavailable.</p>}
+          {!unavailable && !updates && <p>Loading updates…</p>}
+          {!unavailable && updates?.length === 0 && <p>No project updates yet.</p>}
+          {Boolean(updates?.length) && (
+            <ul>
+              {updates?.map((update) => (
+                <li key={update.id}>
+                  <a href={update.url} target="_blank" rel="noreferrer">{update.message}</a>
+                  <p>{update.repository} · {update.branch}</p>
+                  <time dateTime={update.committedAt}>{dateFormat.format(new Date(update.committedAt))}</time>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

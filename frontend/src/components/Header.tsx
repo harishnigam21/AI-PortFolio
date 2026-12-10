@@ -7,6 +7,7 @@ import { HiOutlineDocumentText } from "react-icons/hi2";
 import { list } from "../assets/myFunc/navlist";
 import ThemeToggle from "./ThemeToggle";
 import LoadingImage from "./LoadingImage";
+import ProjectUpdates from "./ProjectUpdates";
 
 export default function Header({
   name,
@@ -95,6 +96,7 @@ export default function Header({
             <HiOutlineDocumentText aria-hidden="true" />
             <span>Resume</span>
           </Link>
+          <ProjectUpdates />
           <ThemeToggle />
           <button
             className="menu-toggle"
