@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { MongoClient } from "mongodb";
 import { getAiResponse, type Message } from "./openrouter.js";
 import { getPortfolio } from "./portfolio-store.js";
+import { withGitHubProjectDetails } from "./project-github.js";
 import { buildResume } from "./resume-content.js";
 import { generateResumePdf } from "./resume-pdf.js";
 import { createAdminRouter } from "./admin.js";
@@ -23,8 +24,14 @@ app.get("/", (_request, response) => {
   response.json({ message: "PortFolio Backend is running" });
 });
 
-app.get("/api/portfolio", async (_request, response) => {
-  response.json(await getPortfolio(db));
+app.get("/api/portfolio", async (request, response) => {
+  const portfolio = await getPortfolio(db);
+  if (request.query.projectDetails === "readme") {
+    const projects = await withGitHubProjectDetails(portfolio.projects);
+    response.json({ ...portfolio, projects });
+    return;
+  }
+  response.json(portfolio);
 });
 
 app.get("/api/resume", async (_request, response) => {

@@ -817,6 +817,59 @@ button {
   color: #f2f0eb;
 }
 
+.readme-content {
+  --readme-border: #3b4451;
+  line-height: 1.6;
+}
+.readme-content > * + * {
+  margin-block-start: 1rem;
+}
+.readme-content > :is(h1, h2, h3) {
+  margin-block-start: 1.5rem;
+}
+.readme-content > :is(h1, h2) {
+  border-bottom: 1px solid var(--readme-border);
+  padding-block-end: 0.35rem;
+}
+.readme-content > :first-child {
+  margin-block-start: 0;
+}
+.readme-content :is(ul, ol) {
+  padding-inline-start: 1.75rem;
+}
+.readme-content ul {
+  list-style: disc;
+}
+.readme-content ol {
+  list-style: decimal;
+}
+.readme-content li + li {
+  margin-block-start: 0.25rem;
+}
+.readme-content a {
+  color: #79b8ff;
+  text-decoration: underline;
+}
+.readme-table-scroll {
+  overflow-x: auto;
+}
+.readme-table-scroll table {
+  width: 100%;
+  min-width: 30rem;
+  border-collapse: collapse;
+}
+.readme-table-scroll :is(th, td) {
+  max-width: 46ch;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--readme-border);
+}
+.readme-table-scroll th {
+  font-weight: 600;
+}
+.readme-table-scroll tbody tr:nth-child(even) {
+  background: #19212b;
+}
+
 .loading-block {
   background: light-dark(#d6c8b5, #514438);
 }

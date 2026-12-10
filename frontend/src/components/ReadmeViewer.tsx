@@ -1,18 +1,20 @@
 import React from "react";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 export default function ReadmeViewer({ content }: { content: string }) {
   return (
-    <article className="prose prose-invert prose-lg w-full pb-5 wrap-anywhere overflow-x-hidden">
+    <article className="readme-content w-full pb-5 wrap-anywhere">
       <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeRaw, rehypeSanitize]}
         components={{
           h1: ({ children }) => {
             const text = String(children);
             const id = text.toLowerCase().replace(/\s+/g, "-");
             return (
-              <h1 className="text-4xl py-4 font-bold" id={id}>
+              <h1 className="text-3xl font-bold" id={id}>
                 {children}
               </h1>
             );
@@ -21,7 +23,7 @@ export default function ReadmeViewer({ content }: { content: string }) {
             const text = String(children);
             const id = text.toLowerCase().replace(/\s+/g, "-");
             return (
-              <h2 className="text-2xl py-4 font-medium" id={id}>
+              <h2 className="text-2xl font-semibold" id={id}>
                 {children}
               </h2>
             );
@@ -30,7 +32,7 @@ export default function ReadmeViewer({ content }: { content: string }) {
             const text = String(children);
             const id = text.toLowerCase().replace(/\s+/g, "-");
             return (
-              <h3 className="text-xl font-medium" id={id}>
+              <h3 className="text-xl font-semibold" id={id}>
                 {children}
               </h3>
             );
@@ -38,29 +40,11 @@ export default function ReadmeViewer({ content }: { content: string }) {
           hr: () => {
             return <hr className="mt-6" />;
           },
-          ul: ({ children }) => {
-            const text = String(children);
-            const id = text.toLowerCase().replace(/\s+/g, "-");
-            return (
-              <ul id={id} className="ml-4">
-                {children}
-              </ul>
-            );
-          },
-          ol: ({ children }) => {
-            const text = String(children);
-            const id = text.toLowerCase().replace(/\s+/g, "-");
-            return (
-              <ol id={id} className="ml-4">
-                {children}
-              </ol>
-            );
-          },
-          li: ({ children }) => {
-            const text = String(children);
-            const id = text.toLowerCase().replace(/\s+/g, "-");
-            return <li id={id}>- {children}</li>;
-          },
+          table: ({ children }) => (
+            <div className="readme-table-scroll" tabIndex={0} role="region" aria-label="README table">
+              <table>{children}</table>
+            </div>
+          ),
           p: ({ children }) => {
             const childArray = React.Children.toArray(children);
 

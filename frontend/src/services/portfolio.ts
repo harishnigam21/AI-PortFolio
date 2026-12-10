@@ -7,8 +7,12 @@ export function backendUrl(path: string) {
   return `${backendHost.replace(/\/+$/, "")}${path}`;
 }
 
-export async function fetchPortfolio(signal = AbortSignal.timeout(5_000)): Promise<Portfolio> {
-  const response = await fetch(backendUrl("/api/portfolio"), {
+export async function fetchPortfolio(
+  signal = AbortSignal.timeout(5_000),
+  includeReadmeDetails = false,
+): Promise<Portfolio> {
+  const path = includeReadmeDetails ? "/api/portfolio?projectDetails=readme" : "/api/portfolio";
+  const response = await fetch(backendUrl(path), {
     cache: "no-store",
     signal,
   });

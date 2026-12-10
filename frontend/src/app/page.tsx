@@ -13,7 +13,7 @@ export default async function Page() {
   await connection();
 
   const minimumLoadingTime = delay(2_000);
-  const portfolioData = await fetchPortfolio().catch((error: unknown) => {
+  const portfolioData = await fetchPortfolio(AbortSignal.timeout(18_000), true).catch((error: unknown) => {
     console.error("Could not load the portfolio", error);
     return null;
   });
