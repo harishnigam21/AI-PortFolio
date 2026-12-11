@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { HiBars3 } from "react-icons/hi2";
 import { portfolioImage } from "../../services/portfolio-image";
 import { newItem, objectValue, type Field } from "./editor-fields";
 
@@ -61,34 +62,7 @@ function FieldEditor({ field, value, path, onChange, onUpload, uploadsEnabled }:
   }
 
   if (field.kind === "list") {
-    const items = Array.isArray(value) ? value : [];
-    const move = (index: number, direction: -1 | 1) => {
-      const updated = [...items];
-      [updated[index], updated[index + direction]] = [updated[index + direction], updated[index]];
-      set(updated);
-    };
-    return (
-      <div className="admin-list">
-        <div className="admin-row">
-          <h3>{field.label}</h3>
-          <button type="button" className="admin-small" onClick={() => set([...items, newItem(field.item, items)])}>Add {field.item.label.toLowerCase()}</button>
-        </div>
-        {items.length === 0 && <p className="portfolio-muted">No items yet.</p>}
-        {items.map((item, index) => (
-          <details className="admin-item" key={objectValue(item).id as number ?? index}>
-            <summary>{itemLabel(item, `${field.item.label} ${index + 1}`)}</summary>
-            <div className="admin-item-body">
-              <FieldEditor field={field.item} value={item} path={[...path, index]} onChange={onChange} onUpload={onUpload} uploadsEnabled={uploadsEnabled} />
-              <div className="admin-item-actions">
-                <button type="button" className="admin-small" disabled={index === 0} onClick={() => move(index, -1)}>Move up</button>
-                <button type="button" className="admin-small" disabled={index === items.length - 1} onClick={() => move(index, 1)}>Move down</button>
-                <button type="button" className="admin-small admin-remove" onClick={() => set(items.filter((_, position) => position !== index))}>Remove</button>
-              </div>
-            </div>
-          </details>
-        ))}
-      </div>
-    );
+    return <SortableFieldList field={field} value={value} path={path} onChange={onChange} onUpload={onUpload} uploadsEnabled={uploadsEnabled} />;
   }
 
   if (field.kind === "checkbox") {
@@ -124,6 +98,144 @@ function FieldEditor({ field, value, path, onChange, onUpload, uploadsEnabled }:
             }} />
         </div>
       )}
+    </div>
+  );
+}
+
+function dropSlot(rows: HTMLElement, y: number) {
+  const before = Array.from(rows.children).findIndex((row) => {
+    const rect = row.getBoundingClientRect();
+    return y < rect.top + rect.height / 2;
+  });
+  return before === -1 ? rows.children.length : before;
+}
+
+function SortableFieldList({ field, value, path, onChange, ...actions }:
+  Omit<EditorProps, "fields" | "path"> & { field: Extract<Field, { kind: "list" }>; path: Path }) {
+  const items = Array.isArray(value) ? value : [];
+  const [keys, setKeys] = useState(() => items.map((_, index) => `row-${index}`));
+  const rowKeys = keys.length === items.length ? keys : items.map((_, index) => `row-${index}`);
+  const [source, setSource] = useState<number>();
+  const [slot, setSlot] = useState<number>();
+  const [announcement, setAnnouncement] = useState("");
+  const helpId = useId();
+  const rows = useRef<HTMLDivElement>(null);
+  const pointer = useRef<{ id: number; start: number; y: number } | null>(null);
+
+  function move(from: number, to: number) {
+    if (to < 0 || to >= items.length || from === to) return;
+    const reordered = [...items];
+    reordered.splice(to, 0, ...reordered.splice(from, 1));
+    const reorderedKeys = [...rowKeys];
+    reorderedKeys.splice(to, 0, ...reorderedKeys.splice(from, 1));
+    setKeys(reorderedKeys);
+    onChange(path, reordered);
+    setAnnouncement(`${itemLabel(items[from], field.item.label)} moved to position ${to + 1} of ${items.length}.`);
+  }
+
+  function cancelDrag() {
+    pointer.current = null;
+    setSource(undefined);
+    setSlot(undefined);
+  }
+
+  useEffect(() => {
+    const list = rows.current;
+    if (source === undefined || !list) return;
+    const pane = list.closest<HTMLElement>(".admin-editor-scroll");
+    const scroller = pane && pane.scrollHeight > pane.clientHeight ? pane : window;
+    let frame: number;
+    function autoScroll() {
+      const drag = pointer.current;
+      if (!drag || !list) return;
+      if (Math.abs(drag.y - drag.start) >= 5) {
+        const rect = pane?.getBoundingClientRect();
+        const top = scroller === window ? 0 : Math.max(0, rect?.top ?? 0);
+        const bottom = scroller === window ? window.innerHeight : Math.min(window.innerHeight, rect?.bottom ?? window.innerHeight);
+        const edge = 42;
+        const step = drag.y < top + edge ? -10 : drag.y > bottom - edge ? 10 : 0;
+        if (step) {
+          scroller.scrollBy({ top: step, behavior: "instant" });
+          setSlot(dropSlot(list, drag.y));
+        }
+      }
+      frame = requestAnimationFrame(autoScroll);
+    }
+    frame = requestAnimationFrame(autoScroll);
+    return () => cancelAnimationFrame(frame);
+  }, [source]);
+
+  return (
+    <div className="admin-list">
+      <div className="admin-row">
+        <h3>{field.label}</h3>
+        <button type="button" className="admin-small" onClick={() => {
+          setKeys([...rowKeys, crypto.randomUUID()]);
+          onChange(path, [...items, newItem(field.item, items)]);
+        }}>Add {field.item.label.toLowerCase()}</button>
+      </div>
+      {items.length === 0 && <p className="portfolio-muted">No items yet.</p>}
+      <p id={helpId} className="sr-only">Drag to reorder, or press the Up and Down arrow keys on the handle.</p>
+      <div ref={rows} className="admin-sort-rows">
+        {items.map((item, index) => {
+          const label = itemLabel(item, `${field.item.label} ${index + 1}`);
+          const showSlot = source !== undefined && slot !== source && slot !== source + 1;
+          return (
+            <div className="admin-sort-row" key={rowKeys[index]}
+              data-dragging={source === index}
+              data-drop-before={showSlot && slot === index}
+              data-drop-after={showSlot && slot === items.length && index === items.length - 1}>
+              <button type="button" className="admin-small admin-drag-handle"
+                aria-label={`Reorder ${label}`} aria-describedby={helpId} title="Drag to reorder"
+                disabled={items.length < 2}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && pointer.current) cancelDrag();
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  event.preventDefault();
+                  if (!pointer.current) move(index, index + (event.key === "ArrowUp" ? -1 : 1));
+                }}
+                onPointerDown={(event) => {
+                  if (event.button !== 0 || !event.isPrimary || pointer.current) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  pointer.current = { id: event.pointerId, start: event.clientY, y: event.clientY };
+                  setSource(index);
+                }}
+                onPointerMove={(event) => {
+                  const drag = pointer.current;
+                  if (drag?.id !== event.pointerId || !rows.current) return;
+                  drag.y = event.clientY;
+                  if (Math.abs(drag.y - drag.start) >= 5) setSlot(dropSlot(rows.current, drag.y));
+                  else setSlot(undefined);
+                }}
+                onPointerUp={(event) => {
+                  const drag = pointer.current;
+                  if (drag?.id !== event.pointerId) return;
+                  if (rows.current && Math.abs(event.clientY - drag.start) >= 5) {
+                    const destination = dropSlot(rows.current, event.clientY);
+                    move(index, destination > index ? destination - 1 : destination);
+                  }
+                  cancelDrag();
+                }}
+                onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
+                <HiBars3 aria-hidden="true" />
+              </button>
+              <details className="admin-item">
+                <summary>{label}</summary>
+                <div className="admin-item-body">
+                  <FieldEditor field={field.item} value={item} path={[...path, index]} onChange={onChange} {...actions} />
+                  <div className="admin-item-actions">
+                    <button type="button" className="admin-small admin-remove" onClick={() => {
+                      setKeys(rowKeys.filter((_, position) => position !== index));
+                      onChange(path, items.filter((_, position) => position !== index));
+                    }}>Remove</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+          );
+        })}
+      </div>
+      <p className="sr-only" role="status">{announcement}</p>
     </div>
   );
 }

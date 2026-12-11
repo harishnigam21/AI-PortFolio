@@ -125,6 +125,17 @@
 .admin-field-group legend { padding-inline: .35rem; font-size: .86rem; font-weight: 700; }
 .admin-list { display: grid; gap: .5rem; }
 .admin-list h3 { font-size: .9rem; font-weight: 700; }
+.admin-sort-rows { display: grid; gap: .5rem; }
+.admin-sort-rows:empty { display: none; }
+.admin-sort-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .4rem; }
+.admin-drag-handle { justify-content: center; width: 2.5rem; min-height: 2.5rem; touch-action: none; user-select: none; cursor: grab; }
+.admin-drag-handle svg { width: 1.15rem; height: 1.15rem; }
+.admin-sort-row[data-dragging="true"] > .admin-drag-handle { cursor: grabbing; color: var(--accent); background: var(--linen); }
+.admin-sort-row[data-dragging="true"] > .admin-item { opacity: .65; }
+.admin-sort-row[data-drop-before="true"]::before,
+.admin-sort-row[data-drop-after="true"]::after { content: ""; position: absolute; inset-inline: 0; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.admin-sort-row[data-drop-before="true"]::before { top: -.3rem; }
+.admin-sort-row[data-drop-after="true"]::after { bottom: -.3rem; }
 .admin-item { border: 1px solid var(--line); border-radius: .45rem; }
 .admin-item summary { padding: .65rem .7rem; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
 .admin-item[open] > summary { background: var(--linen); border-bottom: 1px solid var(--line); }
