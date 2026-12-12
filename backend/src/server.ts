@@ -10,6 +10,7 @@ import { generateResumePdf } from "./resume-pdf.js";
 import { createAdminRouter } from "./admin.js";
 import { createProjectUpdatesRouter } from "./project-updates.js";
 import { createBlogRouter } from "./blog.js";
+import { createSubscriptions } from "./subscriptions.js";
 
 const { MONGO_URL, DB_NAME, FRONTEND_HOST, PORT } = process.env;
 if (!MONGO_URL || !DB_NAME) throw new Error("MONGO_URL and DB_NAME are required");
@@ -19,11 +20,16 @@ const db = client.db(DB_NAME);
 const app = express();
 const frontendOrigin = new URL(FRONTEND_HOST?.trim() || "http://localhost:3000").origin;
 app.use(cors({ origin: frontendOrigin, credentials: true }));
-const projectUpdates = createProjectUpdatesRouter(db, process.env.GITHUB_WEBHOOK_SECRET);
+const subscriptions = createSubscriptions(db, frontendOrigin);
+const projectUpdates = createProjectUpdatesRouter(db, process.env.GITHUB_WEBHOOK_SECRET, subscriptions.enabled ? subscriptions.enqueue : undefined);
 app.use("/api", projectUpdates.router);
 app.use(express.json({ limit: "1mb" }));
-app.use("/api/admin", createAdminRouter(db, frontendOrigin, projectUpdates.notify));
+app.use("/api/admin", createAdminRouter(db, frontendOrigin, async (update, isNew) => {
+  if (isNew) projectUpdates.notify(update);
+  await subscriptions.enqueue(update.id, `New blog post: ${update.message}`, [update], update.committedAt);
+}, subscriptions.quotaStatus));
 app.use("/api/blog", createBlogRouter(db));
+app.use("/api/subscriptions", subscriptions.router);
 
 app.get("/", (_request, response) => {
   response.json({ message: "PortFolio Backend is running" });
@@ -115,8 +121,9 @@ const server = app.listen(port, () => console.info(`Portfolio API listening on p
 
 function shutdown() {
   projectUpdates.closeStreams();
+  const mail = subscriptions.close();
   server.close(() => {
-    void client.close().catch((error) => {
+    void mail.then(() => client.close()).catch((error) => {
       console.error("Failed to close MongoDB connection", error);
       process.exitCode = 1;
     });

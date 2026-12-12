@@ -8,6 +8,7 @@ import { list } from "../assets/myFunc/navlist";
 import ThemeToggle from "./ThemeToggle";
 import LoadingImage from "./LoadingImage";
 import ProjectUpdates from "./ProjectUpdates";
+import SubscribeButton from "./SubscribeButton";
 
 export default function Header({
   name,
@@ -66,6 +67,7 @@ export default function Header({
           <a href="#contact">Contact</a>
         </nav>
         <div className="header-actions">
+          <SubscribeButton />
           <ProjectUpdates />
           <button
             className="header-utility menu-toggle"

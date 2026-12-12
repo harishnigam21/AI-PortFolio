@@ -10,6 +10,7 @@ const methods: Record<string, string[]> = {
   blog: ["POST"],
   "blog-draft": ["POST"],
   "blog-analytics": ["GET"],
+  "email-status": ["GET"],
 };
 
 function sameOrigin(request: NextRequest) {

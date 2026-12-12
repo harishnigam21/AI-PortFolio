@@ -60,6 +60,8 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
   initialError?: string;
 }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
+  const signedIn = Boolean(snapshot);
+  const [emailQuotaRetryAt, setEmailQuotaRetryAt] = useState<string | null>(null);
   const [draft, setDraft] = useState(initialSnapshot?.data);
   const [analytics, setAnalytics] = useState<Analytics>();
   const [blogAnalytics, setBlogAnalytics] = useState<BlogAnalytics>();
@@ -74,6 +76,25 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
   const [conflict, setConflict] = useState(false);
   const dirty = draft !== snapshot?.data;
   const section = sections.find(({ id }) => id === sectionId) ?? sections[0];
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const controller = new AbortController();
+    async function refreshEmailStatus() {
+      try {
+        const result = await request<{ dailyQuotaRetryAt: string | null }>("email-status", { signal: controller.signal });
+        if (!controller.signal.aborted) setEmailQuotaRetryAt(result.dailyQuotaRetryAt);
+      } catch {
+        // Other dashboard features remain available if email status cannot be loaded.
+      }
+    }
+    void refreshEmailStatus();
+    const timer = window.setInterval(refreshEmailStatus, 30_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [signedIn]);
 
   function loadPortfolio(value: Snapshot) {
     setSnapshot(value);
@@ -213,6 +234,12 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
         </div>
       </header>
 
+      {emailQuotaRetryAt && (
+        <p className="admin-notice" data-error="true" role="status">
+          Resend’s daily email limit has been reached. Confirmation and update emails are queued.
+          {" "}Sending will retry after {new Date(emailQuotaRetryAt).toLocaleString()}.
+        </p>
+      )}
       <div className="admin-workspace md:max-h-screen md:overflow-hidden">
         <nav className="admin-main-tabs" aria-label="Dashboard">
           <button type="button" aria-pressed={view === "editor"} onClick={() => setView("editor")} disabled={Boolean(operation)}>Portfolio</button>

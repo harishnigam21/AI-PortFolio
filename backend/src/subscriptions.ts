@@ -1,0 +1,250 @@
+import { createHash, randomBytes } from "node:crypto";
+import { Router, type Response } from "express";
+import { MongoServerError, type Db } from "mongodb";
+import { rateLimit } from "express-rate-limit";
+import { z } from "zod";
+
+type EmailUpdate = { message: string; url: string };
+interface Subscription {
+  _id: string;
+  verifyHash?: string;
+  pendingVerification?: string;
+  sendAfter?: Date;
+  expiresAt?: Date;
+  requestedAt?: Date;
+  verifiedAt?: Date;
+  unsubscribeToken?: string;
+}
+interface Delivery {
+  _id: string;
+  subject: string;
+  updates: EmailUpdate[];
+  createdAt: Date;
+  availableAt: Date;
+  after?: string;
+  done?: boolean;
+}
+
+const token = () => randomBytes(32).toString("hex");
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const tokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
+
+class DailyQuotaError extends Error {
+  constructor(readonly retryAt: Date) {
+    super("Resend daily email quota reached");
+  }
+}
+
+function renderPage(response: Response, title: string, description: string, button?: string) {
+  return response.set({
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'",
+  }).type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
+<style>body{font:1rem/1.6 system-ui;background:#f8f5ee;color:#25221e;margin:0;padding:3rem 1rem}
+main{max-width:32rem;margin:auto}button{font:inherit;padding:.5rem .9rem;cursor:pointer}</style>
+<main><h1>${title}</h1><p>${description}</p>${button ? `<form method="post"><button>${button}</button></form>` : ""}</main></html>`);
+}
+
+export function createSubscriptions(db: Db, frontendOrigin: string) {
+  const router = Router();
+  const subscribers = db.collection<Subscription>("email_subscriptions");
+  const deliveries = db.collection<Delivery>("email_update_deliveries");
+  const status = db.collection<{ _id: string; retryAt: Date }>("email_delivery_status");
+  const statusId = "resend-daily-quota";
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.SUBSCRIPTION_EMAIL_FROM?.trim();
+  const apiOrigin = process.env.SUBSCRIPTION_API_ORIGIN?.trim();
+  const configured = Boolean(apiKey && from && apiOrigin && /^https?:\/\//.test(apiOrigin) && URL.canParse(apiOrigin));
+  let indexes: Promise<string[]> | undefined;
+  const ensureIndexes = () => indexes ??= Promise.all([
+    subscribers.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    subscribers.createIndex({ verifyHash: 1 }, { sparse: true, unique: true }),
+    subscribers.createIndex({ unsubscribeToken: 1 }, { sparse: true, unique: true }),
+    subscribers.createIndex({ sendAfter: 1 }),
+    deliveries.createIndex({ done: 1, availableAt: 1 }),
+  ]).catch((error: unknown) => {
+    indexes = undefined;
+    throw error;
+  });
+
+  const link = (action: "confirm" | "unsubscribe", value: string) =>
+    new URL(`/api/subscriptions/${action}?token=${value}`, apiOrigin).href;
+
+  async function sendEmail(email: string, subject: string, text: string, key: string) {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify({ from, to: [email], subject: subject.replace(/[\r\n]+/g, " "), text }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (response.ok) return;
+    const failure = response.status === 429 ? await response.json().catch(() => null) : null;
+    if (failure?.name === "daily_quota_exceeded" || failure?.code === "daily_quota_exceeded") {
+      const retryAt = new Date();
+      retryAt.setUTCHours(24, 0, 5, 0);
+      await status.updateOne({ _id: statusId }, { $max: { retryAt } }, { upsert: true });
+      throw new DailyQuotaError(retryAt);
+    }
+    throw new Error(`Email provider returned HTTP ${response.status}`);
+  }
+
+  router.post("/", rateLimit({
+    windowMs: 15 * 60_000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false,
+    message: { detail: "Too many requests. Try again later." },
+  }), async (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const origin = request.get("origin");
+    if (origin && origin !== frontendOrigin) return response.sendStatus(403);
+    if (!configured) return response.status(503).json({ detail: "Email subscriptions are currently unavailable." });
+    const input = z.string().trim().toLowerCase().max(254).pipe(z.email()).safeParse(request.body?.email);
+    if (!input.success) return response.status(422).json({ detail: "Enter a valid email address." });
+    await ensureIndexes();
+
+    const email = input.data;
+    const verification = token();
+    const verifyHash = hash(verification);
+    const now = new Date();
+    try {
+      await subscribers.updateOne({
+        _id: email,
+        verifiedAt: { $exists: false },
+        requestedAt: { $not: { $gt: new Date(now.getTime() - 5 * 60_000) } },
+      }, {
+        $set: {
+          verifyHash, pendingVerification: verification, requestedAt: now, sendAfter: now,
+          expiresAt: new Date(now.getTime() + 72 * 60 * 60_000),
+        },
+      }, { upsert: true });
+    } catch (error) {
+      if (error instanceof MongoServerError && error.code === 11000) return response.sendStatus(202);
+      throw error;
+    }
+    processDeliveries();
+    return response.sendStatus(202);
+  });
+
+  router.get("/confirm", (_request, response) =>
+    renderPage(response, "Confirm subscription", "Confirm to receive portfolio updates by email.", "Confirm email"));
+  router.post("/confirm", async (request, response) => {
+    const verified = tokenSchema.safeParse(request.query.token);
+    const now = new Date();
+    const result = verified.success && await subscribers.updateOne({
+      verifyHash: hash(verified.data), expiresAt: { $gt: now }, verifiedAt: { $exists: false },
+    }, {
+      $set: { verifiedAt: now, unsubscribeToken: token() },
+      $unset: { verifyHash: "", expiresAt: "", requestedAt: "", pendingVerification: "", sendAfter: "" },
+    });
+    if (!result || !result.modifiedCount) {
+      return renderPage(response.status(400), "Confirmation unavailable", "This link is expired or already used. You can request a new link from the portfolio.");
+    }
+    return renderPage(response, "Subscription confirmed", "You’re subscribed to new blog posts and project updates.");
+  });
+
+  router.get("/unsubscribe", (_request, response) =>
+    renderPage(response, "Unsubscribe from updates", "Confirm that you want to stop receiving portfolio updates by email.", "Unsubscribe"));
+  router.post("/unsubscribe", async (request, response) => {
+    const parsed = tokenSchema.safeParse(request.query.token);
+    if (!parsed.success) return renderPage(response.status(400), "Invalid link", "Open the unsubscribe link from your update email.");
+    await subscribers.deleteOne({ unsubscribeToken: parsed.data, verifiedAt: { $exists: true } });
+    return renderPage(response, "Unsubscribed", "This subscription will no longer receive portfolio updates.");
+  });
+
+  let active: Promise<void> | undefined;
+  let stopped = false;
+  function processDeliveries() {
+    if (stopped || active || !configured) return;
+    active = deliverBatch().catch((error: unknown) => {
+      console.error("Portfolio update email delivery failed:", error instanceof Error ? error.message : "Unknown error");
+    }).finally(() => { active = undefined; });
+  }
+
+  async function deliverBatch() {
+    await ensureIndexes();
+    if (await quotaStatus()) return;
+    const now = new Date();
+    const lease = new Date(now.getTime() + 60_000);
+    const confirmation = await subscribers.findOneAndUpdate(
+      { sendAfter: { $lte: now }, expiresAt: { $gt: now }, pendingVerification: { $exists: true } },
+      { $set: { sendAfter: lease } },
+      { sort: { sendAfter: 1 }, returnDocument: "after" },
+    );
+    if (confirmation?.pendingVerification) {
+      const filter = { _id: confirmation._id, verifyHash: confirmation.verifyHash, sendAfter: lease };
+      try {
+        await sendEmail(confirmation._id, "Confirm your portfolio subscription",
+          `Confirm your email to receive new blog posts and project updates from Harish Nigam. This link expires in 24 hours.\n\n${link("confirm", confirmation.pendingVerification)}`,
+          `verify-${confirmation.verifyHash}`);
+        await subscribers.updateOne(filter, {
+          $set: { expiresAt: new Date(Date.now() + 24 * 60 * 60_000) },
+          $unset: { pendingVerification: "", sendAfter: "" },
+        });
+      } catch (error) {
+        await subscribers.updateOne(filter, { $set: {
+          sendAfter: error instanceof DailyQuotaError ? error.retryAt : new Date(Date.now() + 120_000),
+        } });
+        throw error;
+      }
+    }
+    const job = await deliveries.findOneAndUpdate(
+      { done: false, availableAt: { $lte: now } },
+      { $set: { availableAt: lease } },
+      { sort: { availableAt: 1 }, returnDocument: "after" },
+    );
+    if (!job) return;
+    let after = job.after;
+    const jobFilter = { _id: job._id, availableAt: lease };
+    try {
+      for (let index = 0; index < 5 && !stopped; index++) {
+        const subscriber = await subscribers.findOne({
+          verifiedAt: { $lte: job.createdAt },
+          unsubscribeToken: { $exists: true },
+          ...(after ? { _id: { $gt: after } } : {}),
+        }, { sort: { _id: 1 } });
+        if (!subscriber?.unsubscribeToken) {
+          await deliveries.updateOne(jobFilter, { $set: { done: true } });
+          return;
+        }
+        const body = job.updates.map(({ message, url }) => `${message}\n${new URL(url, frontendOrigin).href}`).join("\n\n");
+        await sendEmail(subscriber._id, job.subject,
+          `${body}\n\nTo stop receiving these emails, unsubscribe here:\n${link("unsubscribe", subscriber.unsubscribeToken)}`,
+          `update-${hash(`${job._id}:${subscriber._id}`)}`);
+        after = subscriber._id;
+        await deliveries.updateOne(jobFilter, { $set: { after } });
+      }
+      await deliveries.updateOne(jobFilter, { $set: { availableAt: new Date() } });
+    } catch (error) {
+      await deliveries.updateOne(jobFilter, { $set: {
+        availableAt: error instanceof DailyQuotaError ? error.retryAt : new Date(Date.now() + 120_000),
+      } });
+      throw error;
+    }
+  }
+
+  async function quotaStatus() {
+    if (!configured) return null;
+    const pause = await status.findOne({ _id: statusId, retryAt: { $gt: new Date() } });
+    return pause?.retryAt ?? null;
+  }
+
+  const timer = configured ? setInterval(processDeliveries, 5_000) : undefined;
+  timer?.unref();
+  return {
+    router,
+    enabled: configured,
+    quotaStatus,
+    async enqueue(id: string, subject: string, updates: EmailUpdate[], createdAt: Date) {
+      if (!configured || !updates.length) return;
+      await deliveries.updateOne({ _id: id }, {
+        $setOnInsert: { subject, updates, createdAt, availableAt: new Date(), done: false },
+      }, { upsert: true });
+      processDeliveries();
+    },
+    async close() {
+      stopped = true;
+      clearInterval(timer);
+      await active;
+    },
+  };
+}

@@ -88,7 +88,7 @@ function parsePage(query: unknown) {
   return Number.isSafeInteger(numeric) && numeric >= 1 && numeric <= 10_000 ? numeric : undefined;
 }
 
-export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification) => void) {
+export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification, isNew: boolean) => void | Promise<void>) {
   const router = Router();
 
   router.post("/blog-draft", async (request, response) => {
@@ -119,7 +119,7 @@ export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification)
     const post: BlogPost = { _id: id, ...fields, publishedAt, notification };
     const write = await posts.updateOne({ _id: id }, { $setOnInsert: post }, { upsert: true });
     if (write.upsertedCount) {
-      notify(notification);
+      await notify(notification, true);
       return response.status(201).json(publicPost(post));
     }
     const existing = await posts.findOne({ _id: id });
@@ -127,6 +127,7 @@ export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification)
       || !isDeepStrictEqual(existing.cover, fields.cover)) {
       return response.status(409).json({ detail: "This publish request already created a post with different content." });
     }
+    await notify(existing.notification, false);
     return response.json(publicPost(existing));
   });
 

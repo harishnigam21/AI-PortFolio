@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import express, { type Response } from "express";
 import type { Db } from "mongodb";
 import { z } from "zod";
@@ -43,6 +43,7 @@ interface ProjectUpdate {
   url: string;
   committedAt: Date;
   receivedAt: Date;
+  deliveryId?: string;
 }
 
 function validSignature(body: Buffer, signature: string | undefined, secret: string) {
@@ -51,7 +52,9 @@ function validSignature(body: Buffer, signature: string | undefined, secret: str
   return timingSafeEqual(digest, Buffer.from(signature.slice(7), "hex"));
 }
 
-export function createProjectUpdatesRouter(db: Db, secret?: string) {
+export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmail?: (
+  id: string, subject: string, updates: { message: string; url: string }[], date: Date,
+) => Promise<void>) {
   const router = express.Router();
   const updates = db.collection<ProjectUpdate>("project_updates");
   const streams = new Set<Response>();
@@ -87,8 +90,9 @@ export function createProjectUpdatesRouter(db: Db, secret?: string) {
     }
 
     const receivedAt = new Date();
-    const write = await updates.bulkWrite(commits.map((commit) => {
-      const record: ProjectUpdate = {
+    const deliveryId = request.get("x-github-delivery")?.match(/^[a-f0-9-]{36}$/i)?.[0]
+      ?? createHash("sha256").update(request.body).digest("hex");
+    const records = commits.map((commit): ProjectUpdate => ({
         _id: `${repository.id}:${commit.id.toLowerCase()}`,
         repository: repository.full_name,
         branch: ref.slice("refs/heads/".length),
@@ -96,11 +100,21 @@ export function createProjectUpdatesRouter(db: Db, secret?: string) {
         url: `https://github.com/${repository.full_name}/commit/${commit.id}`,
         committedAt: new Date(commit.timestamp),
         receivedAt,
-      };
-      return { updateOne: { filter: { _id: record._id }, update: { $setOnInsert: record }, upsert: true } };
-    }), { ordered: false });
+        deliveryId,
+    }));
+    const write = await updates.bulkWrite(records.map((record) => ({
+      updateOne: { filter: { _id: record._id }, update: { $setOnInsert: record }, upsert: true },
+    })), { ordered: false });
 
     if (write.upsertedCount > 0) notify();
+    if (sendPushEmail) {
+      const saved = await updates.find({ _id: { $in: records.map(({ _id }) => _id) }, deliveryId })
+        .sort({ receivedAt: 1, committedAt: -1, _id: -1 }).toArray();
+      if (saved.length) {
+        await sendPushEmail(`github:${repository.id}:${deliveryId}`, `Project update: ${repository.full_name}`,
+          saved.map(({ message, url }) => ({ message, url })), saved[0].receivedAt);
+      }
+    }
     return response.sendStatus(204);
   });
 
@@ -125,8 +139,8 @@ export function createProjectUpdatesRouter(db: Db, secret?: string) {
         .sort(blogSort).skip(cursor.blogs).limit(limit).toArray(),
     ]);
     const feed = [
-      ...commits.map(({ _id, receivedAt, ...record }) => (
-        { id: _id, kind: "commit" as const, notifiedAt: receivedAt, ...record }
+      ...commits.map(({ _id, receivedAt, repository, branch, message, url, committedAt }) => (
+        { id: _id, kind: "commit" as const, notifiedAt: receivedAt, repository, branch, message, url, committedAt }
       )),
       ...blogs.map((post) => ({ ...post.notification, notifiedAt: post.publishedAt })),
     ].sort((a, b) => b.notifiedAt.getTime() - a.notifiedAt.getTime()

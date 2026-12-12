@@ -296,6 +296,65 @@ body:has(.header-drawer[open]) {
   font-size: 1.25rem;
   cursor: pointer;
 }
+.subscribe-toggle {
+  cursor: pointer;
+}
+.subscribe-toggle svg {
+  font-size: 1.1rem;
+}
+.subscribe-panel {
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.subscribe-panel .updates-heading {
+  gap: 0.5rem;
+  padding-inline: 1.25rem;
+}
+.subscribe-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1rem 1.25rem 1.25rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.subscribe-form label {
+  display: grid;
+  min-width: 0;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+.subscribe-form input {
+  min-width: 0;
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--card);
+  font-weight: 400;
+}
+.subscribe-form .portfolio-button {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+}
+.subscribe-status {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.4rem;
+  background: var(--linen);
+}
+.subscribe-status[role="alert"] {
+  color: var(--accent);
+}
+@media (max-width: 40rem) {
+  .subscribe-panel {
+    inset-block-start: 4.25rem;
+  }
+  .subscribe-toggle span {
+    display: none;
+  }
+}
 .updates-heading-actions {
   display: flex;
   gap: 0.25rem;
