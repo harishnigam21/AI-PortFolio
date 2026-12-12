@@ -23,7 +23,7 @@ export function generateResumePdf(resume: Resume): Promise<Buffer> {
       document.moveDown(0.12);
     };
     const line = (value: string) => body().text(value, { lineGap: 0.5 });
-    const bullets = (items: string[]) => body().list(items, { indent: 13, textIndent: 14, bulletRadius: 1.3, lineGap: 0.5 });
+    const bullets = (items: string[]) => body().list(items, { textIndent: 14, bulletRadius: 1.3, lineGap: 0.5 });
     const linksLine = (parts: { text: string; link?: string }[], italic = false) => {
       parts.forEach(({ text, link }, index) => {
         body().font(italic ? "Helvetica-Oblique" : "Helvetica").fillColor(link ? "#235779" : "#171717").text(text, {

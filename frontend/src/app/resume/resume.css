@@ -34,7 +34,7 @@
 .resume-project-links a { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; }
 .resume-project-links a:hover { background: var(--linen); border-radius: .25rem; }
 .resume-project-note { margin-block-start: .55em; }
-.resume-document ul { padding-inline-start: 1.25em; list-style: disc; }
+.resume-document ul { padding-inline-start: 1.25em; list-style: disc outside; }
 
 @page resume { size: A4; margin: 13mm 15mm; }
 
