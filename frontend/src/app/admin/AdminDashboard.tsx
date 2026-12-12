@@ -32,9 +32,9 @@ interface BlogDraft {
 
 const emailMetrics = [
   ["verified", "Verified subscribers"], ["awaitingConfirmation", "Awaiting confirmation"],
-  ["queuedConfirmations", "Confirmation emails queued"], ["queuedUpdates", "Updates awaiting digest"],
-  ["queuedDigests", "Digests awaiting completion"], ["confirmationsAccepted", "Confirmations accepted by Resend"],
-  ["digestsAccepted", "Digest emails accepted by Resend"], ["unsubscribed", "Unsubscribes"],
+  ["queuedConfirmations", "Confirmations queued"], ["queuedUpdates", "Updates queued"],
+  ["queuedDigests", "Digests pending"], ["confirmationsAccepted", "Confirmations accepted"],
+  ["digestsAccepted", "Digest emails accepted"], ["unsubscribed", "Unsubscribes"],
 ] as const;
 
 interface EmailStatus {
@@ -83,13 +83,14 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
   const [blogAnalytics, setBlogAnalytics] = useState<BlogAnalytics>();
   const [blogPage, setBlogPage] = useState(1);
   const [sectionId, setSectionId] = useState("profile");
-  const [view, setView] = useState<"editor" | "analytics" | "blog" | "blog-analytics" | "email">("editor");
+  const [view, setView] = useState<"editor" | "analytics" | "blog" | "blog-analytics" | "email" | "notifications">("editor");
   const [operation, setOperation] = useState("");
   const [password, setPassword] = useState("");
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | undefined>(
     initialError ? { text: initialError, error: true } : undefined,
   );
   const [conflict, setConflict] = useState(false);
+  const [strictUpdates, setStrictUpdates] = useState(true);
   const dirty = draft !== snapshot?.data;
   const section = sections.find(({ id }) => id === sectionId) ?? sections[0];
 
@@ -123,11 +124,15 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
   }
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || !strictUpdates) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, strictUpdates]);
+
+  function confirmChange(message: string) {
+    return !strictUpdates || window.confirm(message);
+  }
 
   async function perform(label: string, task: () => Promise<void>) {
     setNotice(undefined);
@@ -188,7 +193,7 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
   }
 
   function signOut() {
-    if (dirty && !window.confirm("Discard unsaved edits and sign out?")) return;
+    if (dirty && !confirmChange("Discard unsaved edits and sign out?")) return;
     void perform("Signing out", async () => {
       await request("logout", { method: "POST" });
       setSnapshot(undefined);
@@ -249,6 +254,11 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
           <h1>Portfolio admin</h1>
         </div>
         <div className="header-actions">
+          <button type="button" className="admin-small admin-strict-toggle" role="switch" aria-checked={strictUpdates}
+            title="Ask before deleting items or discarding edits" onClick={() => setStrictUpdates((enabled) => !enabled)}>
+            <span className="admin-strict-indicator" aria-hidden="true" />
+            Strict updates
+          </button>
           <ProjectUpdates />
           <button type="button" className="portfolio-button secondary-button" onClick={signOut} disabled={Boolean(operation)}>Sign out</button>
         </div>
@@ -271,6 +281,7 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
           <button type="button" aria-pressed={view === "blog-analytics"} onClick={() => loadBlogAnalytics(1)} disabled={Boolean(operation)}>Blog analytics</button>
           <button type="button" aria-pressed={view === "analytics"} onClick={showAnalytics} disabled={Boolean(operation)}>Analytics and chats</button>
           <button type="button" aria-pressed={view === "email"} onClick={() => setView("email")} disabled={Boolean(operation)}>Email analytics</button>
+          <button type="button" aria-pressed={view === "notifications"} onClick={() => setView("notifications")} disabled={Boolean(operation)}>Notification analytics</button>
         </nav>
 
         {view === "editor" ? (
@@ -321,7 +332,8 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
         )}
         <div className="admin-analytics-scroll" hidden={view !== "blog"}>
           {view === "blog" && operation !== "Generating draft" && message}
-          <BlogEditor active={view === "blog"} perform={perform} operation={operation} uploadsEnabled={snapshot.cloudinaryConfigured} />
+          <BlogEditor active={view === "blog"} perform={perform} operation={operation}
+            uploadsEnabled={snapshot.cloudinaryConfigured} confirmChange={confirmChange} />
         </div>
         {view === "blog-analytics" && (
           <section className="admin-analytics-scroll" aria-label="Blog analytics">
@@ -342,21 +354,137 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
             {emailStatus && <EmailAnalyticsPanel status={emailStatus} />}
           </section>
         )}
+        {view === "notifications" && <NotificationAnalytics confirmChange={confirmChange} />}
       </div>
     </main>
+  );
+}
+
+interface NotificationPage {
+  updates: { id: string; kind: "blog" | "commit"; notifiedAt: string; message: string }[];
+  counts: { blogs: number; commits: number; removed: number };
+  nextCursor: string | null;
+}
+
+function NotificationAnalytics({ confirmChange }: { confirmChange: (message: string) => boolean }) {
+  const [page, setPage] = useState<NotificationPage>();
+  const [cursors, setCursors] = useState<string[]>([]);
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [edit, setEdit] = useState<{ id: string; message: string }>();
+  const cursor = cursors.at(-1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const path = cursor ? `notifications?cursor=${encodeURIComponent(cursor)}` : "notifications";
+    void request<NotificationPage>(path, { signal: controller.signal }).then((result) => {
+      if (!controller.signal.aborted) setPage(result);
+    }).catch((failure: unknown) => {
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Could not load notifications.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [cursor, refresh]);
+
+  function reload(next = cursors) {
+    setEdit(undefined);
+    setError("");
+    setLoading(true);
+    setCursors(next);
+    setRefresh((value) => value + 1);
+  }
+
+  async function change(id: string, message?: string) {
+    const removing = message === undefined;
+    if (removing && !confirmChange("Remove this notification from the portfolio bell?")) return;
+    setSaving(true);
+    setError("");
+    try {
+      if (removing) await request(`notifications?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      else await request("notifications", json("PUT", { id, message }));
+      reload(removing ? [] : cursors);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not update notification.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const disabled = loading || saving;
+  return (
+    <section className="admin-analytics-scroll" aria-label="Notification analytics">
+      <div className="admin-row admin-analytics-heading">
+        <h2>Notification analytics</h2>
+        <button type="button" className="admin-small" onClick={() => reload([])} disabled={disabled}>Refresh</button>
+      </div>
+      {error && <p className="admin-notice" role="alert">{error}</p>}
+      {loading && <p className="portfolio-muted" role="status">Loading notifications…</p>}
+      {page && (
+        <div className="admin-analytics">
+          <dl className="email-metrics notification-metrics">
+            {([["blogs", "Visible blog notifications"], ["commits", "Visible commit notifications"], ["removed", "Removed from the feed"]] as const).map(([key, label]) => (
+              <div key={key} className="admin-panel"><dt>{label}</dt><dd>{page.counts[key].toLocaleString()}</dd></div>
+            ))}
+          </dl>
+          <section className="admin-panel">
+            <h2>Bell feed</h2>
+            <p className="portfolio-muted">Changes apply to the bell feed. The original post and commit stay published.</p>
+            {!page.updates.length && <p>No visible notifications.</p>}
+            <ul className="admin-blog-posts">
+              {page.updates.map((update) => (
+                <li key={update.id} className="notification-admin-item">
+                  <p className="portfolio-muted">{update.kind === "blog" ? "Blog post" : "GitHub commit"} · <time dateTime={update.notifiedAt}>{new Date(update.notifiedAt).toLocaleString()}</time></p>
+                  {edit?.id === update.id ? (
+                    <form className="blog-form" onSubmit={(event) => {
+                      event.preventDefault();
+                      void change(update.id, edit.message);
+                    }}>
+                      <label>Notification message<textarea maxLength={300} required rows={2} value={edit.message} disabled={disabled}
+                        onChange={(event) => setEdit({ ...edit, message: event.target.value })} /></label>
+                      <div className="header-actions">
+                        <button className="admin-small" type="submit" disabled={disabled || !edit.message.trim()}>Save</button>
+                        <button className="admin-small" type="button" disabled={disabled} onClick={() => setEdit(undefined)}>Cancel</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="admin-row">
+                      <p>{update.message}</p>
+                      <div className="header-actions">
+                        <button type="button" className="admin-small" disabled={disabled} onClick={() => setEdit({ id: update.id, message: update.message })}>Edit</button>
+                        <button type="button" className="admin-small admin-remove" disabled={disabled} onClick={() => void change(update.id)}>Remove</button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {(cursors.length > 0 || page.nextCursor) && <nav className="header-actions mt-4" aria-label="Notification pages">
+              <button type="button" className="admin-small" disabled={disabled || !cursors.length} onClick={() => reload(cursors.slice(0, -1))}>Previous</button>
+              <span>Page {cursors.length + 1}</span>
+              <button type="button" className="admin-small" disabled={disabled || !page.nextCursor} onClick={() => {
+                if (page.nextCursor) reload([...cursors, page.nextCursor]);
+              }}>Next</button>
+            </nav>}
+          </section>
+        </div>
+      )}
+    </section>
   );
 }
 
 function EmailAnalyticsPanel({ status }: { status: EmailStatus }) {
   return (
     <div className="admin-analytics">
-      <div className="blog-analytics-metrics">
+      <dl className="email-metrics">
         {emailMetrics.map(([metric, label]) => (
           <div key={metric} className="admin-panel">
-            <p>{label}</p><strong>{status.counts[metric].toLocaleString()}</strong>
+            <dt>{label}</dt><dd>{status.counts[metric].toLocaleString()}</dd>
           </div>
         ))}
-      </div>
+      </dl>
       <section className="admin-panel">
         <h2>Delivery issues</h2>
         {!status.configured && <p>Set RESEND_API_KEY, SUBSCRIPTION_EMAIL_FROM and SUBSCRIPTION_API_ORIGIN to enable email delivery.</p>}
@@ -378,11 +506,12 @@ function EmailAnalyticsPanel({ status }: { status: EmailStatus }) {
   );
 }
 
-function BlogEditor({ active, perform, operation, uploadsEnabled }: {
+function BlogEditor({ active, perform, operation, uploadsEnabled, confirmChange }: {
   active: boolean;
   perform: (label: string, task: () => Promise<void>) => Promise<void>;
   operation: string;
   uploadsEnabled: boolean;
+  confirmChange: (message: string) => boolean;
 }) {
   const [notes, setNotes] = useState("");
   const [draft, setDraft] = useState<BlogDraft>({ title: "", summary: "", content: "" });
@@ -423,7 +552,7 @@ function BlogEditor({ active, perform, operation, uploadsEnabled }: {
   }
 
   function editPost(id: string) {
-    if (draft.content && !window.confirm("Replace the current editor contents?")) return;
+    if (draft.content && !confirmChange("Replace the current editor contents?")) return;
     void perform("Loading post", async () => {
       const { title, summary, content, cover: savedCover } =
         await request<BlogDraft & { cover?: BlogCover }>(`blog?id=${id}`);
@@ -436,7 +565,7 @@ function BlogEditor({ active, perform, operation, uploadsEnabled }: {
   }
 
   function deletePost(id: string, title: string) {
-    if (!window.confirm(`Delete “${title}” and its comments and reactions?`)) return;
+    if (!confirmChange(`Delete “${title}” and its comments and reactions?`)) return;
     void perform("Deleting post", async () => {
       await request(`blog?id=${id}`, { method: "DELETE" });
       if (editing === id) resetDraft();
@@ -447,7 +576,7 @@ function BlogEditor({ active, perform, operation, uploadsEnabled }: {
   }
 
   function generate() {
-    if (draft.content && !window.confirm("Replace the current draft with a new AI draft?")) return;
+    if (draft.content && !confirmChange("Replace the current draft with a new AI draft?")) return;
     void perform("Generating draft", async () => {
       const generated = await request<BlogDraft>("blog-draft", json("POST", { notes }));
       setDraft(generated);
@@ -512,7 +641,7 @@ function BlogEditor({ active, perform, operation, uploadsEnabled }: {
       <div className="admin-row admin-blog-editor-heading">
         <h2>{editing ? "Edit blog post" : "New blog post"}</h2>
         {editing && <button type="button" className="admin-small" disabled={busy} onClick={() => {
-          if (window.confirm("Discard editor changes?")) resetDraft();
+          if (confirmChange("Discard editor changes?")) resetDraft();
         }}>Cancel editing</button>}
       </div>
       <fieldset className="blog-form" disabled={busy}>

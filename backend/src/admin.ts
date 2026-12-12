@@ -34,6 +34,7 @@ export function createAdminRouter(
   frontendOrigin: string,
   notify: (update: BlogNotification, isNew: boolean) => void | Promise<void>,
   emailStatus?: ReturnType<typeof createSubscriptions>["emailStatus"],
+  notificationAdmin?: Router,
 ) {
   const router = Router();
   const sessions = db.collection<{ _id: string; expiresAt: Date }>("admin_sessions");
@@ -107,6 +108,7 @@ export function createAdminRouter(
     response.status(401).json({ detail: "Sign in to access the dashboard." });
   });
   router.use(createBlogAdminRouter(db, notify));
+  if (notificationAdmin) router.use(notificationAdmin);
   router.get("/email-status", async (_request, response) => {
     response.json(emailStatus ? await emailStatus() : { dailyQuotaRetryAt: null });
   });

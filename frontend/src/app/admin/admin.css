@@ -19,6 +19,12 @@
 .admin-back { color: var(--accent); font-size: .875rem; font-weight: 650; }
 .admin-back:hover { text-decoration: underline; }
 .admin-header, .admin-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.admin-header .header-actions { flex-wrap: wrap; }
+.admin-strict-toggle { gap: .45rem; min-height: 2.6rem; }
+.admin-strict-indicator { position: relative; width: 1.65rem; height: .95rem; border: 1px solid var(--frame-line); border-radius: 1rem; background: var(--linen); }
+.admin-strict-indicator::before { content: ""; position: absolute; top: .12rem; left: .12rem; width: .57rem; height: .57rem; border-radius: 50%; background: var(--muted); }
+.admin-strict-toggle[aria-checked="true"] .admin-strict-indicator { border-color: var(--accent); background: var(--accent); }
+.admin-strict-toggle[aria-checked="true"] .admin-strict-indicator::before { left: auto; right: .12rem; background: var(--paper); }
 .admin-main-tabs, .admin-sections { display: flex; flex-wrap: wrap; gap: .35rem; }
 .admin-main-tabs { flex: none; margin-block: .5rem 1rem; }
 .admin-main-tabs button, .admin-sections button {
@@ -107,6 +113,16 @@
 .blog-cover-editor input[type="range"] { accent-color: var(--accent); padding-inline: 0; }
 .blog-analytics-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.75rem, 1fr)); gap: .75rem; }
 .blog-analytics-metrics strong { font-size: 1.5rem; }
+.email-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.email-metrics .admin-panel { display: grid; align-content: start; gap: .3rem; padding: .85rem 1rem; }
+.email-metrics dd { grid-row: 1; font-size: 1.65rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.email-metrics dt { font-size: .85rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+.notification-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.notification-admin-item p { overflow-wrap: anywhere; }
+.notification-admin-item > p { font-size: .82rem; }
+@media (max-width: 46rem) {
+  .email-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .blog-analytics-table { margin-block: .75rem; overflow-x: auto; }
 .blog-analytics-table table { width: 100%; }
 .blog-analytics-table :is(th, td) { padding: .55rem .75rem; text-align: start; border-bottom: 1px solid var(--line); }

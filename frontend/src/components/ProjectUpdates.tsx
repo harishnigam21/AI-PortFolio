@@ -214,7 +214,7 @@ export default function ProjectUpdates() {
       setBlogNotice(post);
     }
 
-    async function refresh() {
+    async function refresh(silent = false) {
       pending?.abort();
       const controller = new AbortController();
       pending = controller;
@@ -223,16 +223,19 @@ export default function ProjectUpdates() {
         if (controller.signal.aborted) return;
         const records = data.updates;
         const latest = records[0]?.id ?? null;
+        if (silent && previousUpdate && seenUpdate() === previousUpdate && latest) markSeen(latest);
         if (
+          !silent &&
           previousUpdate !== undefined &&
           latest &&
           latest !== previousUpdate &&
+          !previousIds?.has(latest) &&
           audio.current
         ) {
           playUpdateChime(audio.current);
         }
         previousUpdate = latest;
-        if (previousIds) {
+        if (!silent && previousIds) {
           const knownIds = previousIds;
           const newPost = records.find(
             (record): record is BlogUpdate =>
@@ -253,7 +256,16 @@ export default function ProjectUpdates() {
     }
 
     const events = new EventSource(`${updatesUrl}/events`);
-    events.addEventListener("open", refresh);
+    events.addEventListener("open", () => void refresh());
+    events.addEventListener("feed-change", () => {
+      historyRequest.current?.abort();
+      historyRequest.current = null;
+      readingLatest.current = true;
+      setHistory(undefined);
+      setPagePending(false);
+      setPageError(false);
+      void refresh(true);
+    });
     events.addEventListener("update", (event: MessageEvent<string>) => {
       try {
         const update = JSON.parse(event.data);
@@ -271,7 +283,7 @@ export default function ProjectUpdates() {
       }
       void refresh();
     });
-    const poll = window.setInterval(refresh, 60_000);
+    const poll = window.setInterval(() => void refresh(), 60_000);
     void refresh();
 
     return () => {

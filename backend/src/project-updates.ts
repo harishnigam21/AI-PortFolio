@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import express, { type Response } from "express";
+import express, { type Request, type Response } from "express";
 import type { Db } from "mongodb";
 import { z } from "zod";
 import { blogPosts, blogSort, type BlogNotification } from "./blog.js";
@@ -44,6 +44,8 @@ interface ProjectUpdate {
   committedAt: Date;
   receivedAt: Date;
   deliveryId?: string;
+  notificationHidden?: boolean;
+  notificationMessage?: string;
 }
 
 function validSignature(body: Buffer, signature: string | undefined, secret: string) {
@@ -56,17 +58,22 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
   id: string, subject: string, updates: { message: string; url: string }[], date: Date,
 ) => Promise<void>) {
   const router = express.Router();
+  const adminRouter = express.Router();
   const updates = db.collection<ProjectUpdate>("project_updates");
+  const posts = blogPosts(db);
   const streams = new Set<Response>();
   const newestFirst = { receivedAt: -1, committedAt: -1, _id: -1 } as const;
   let feedIndex: Promise<string[]> | undefined;
 
-  function notify(update?: BlogNotification) {
-    const event = `event: update\ndata: ${JSON.stringify(update ?? {})}\n\n`;
+  function broadcast(event: string) {
     for (const stream of streams) {
       if (stream.writableNeedDrain) stream.end();
       else stream.write(event);
     }
+  }
+
+  function notify(update?: BlogNotification) {
+    broadcast(`event: update\ndata: ${JSON.stringify(update ?? {})}\n\n`);
   }
 
   router.post("/webhooks/github", express.raw({ type: "application/json", limit: "25mb", inflate: false }), async (request, response) => {
@@ -118,14 +125,13 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
     return response.sendStatus(204);
   });
 
-  router.get("/updates", async (request, response) => {
-    const paginated = request.query.paginated === "1";
+  async function list(request: Request, response: Response, admin = false) {
+    const paginated = admin || request.query.paginated === "1";
     const cursor = request.query.cursor === undefined
       ? { snapshot: new Date().toISOString(), commits: 0, blogs: 0 }
       : readCursor(request.query.cursor);
     if (!cursor) return response.status(400).json({ detail: "Invalid notification page." });
 
-    const posts = blogPosts(db);
     feedIndex ??= Promise.all([updates.createIndex(newestFirst), posts.createIndex(blogSort)]).catch((error: unknown) => {
       feedIndex = undefined;
       throw error;
@@ -134,15 +140,17 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
     const snapshot = new Date(cursor.snapshot);
     const limit = paginated ? pageSize + 1 : 20;
     const [commits, blogs] = await Promise.all([
-      updates.find({ receivedAt: { $lte: snapshot } }).sort(newestFirst).skip(cursor.commits).limit(limit).toArray(),
-      posts.find({ publishedAt: { $lte: snapshot } }, { projection: { notification: 1, publishedAt: 1 } })
+      updates.find({ receivedAt: { $lte: snapshot }, notificationHidden: { $ne: true } })
+        .sort(newestFirst).skip(cursor.commits).limit(limit).toArray(),
+      posts.find({ publishedAt: { $lte: snapshot }, notificationHidden: { $ne: true } },
+        { projection: { notification: 1, publishedAt: 1, notificationMessage: 1 } })
         .sort(blogSort).skip(cursor.blogs).limit(limit).toArray(),
     ]);
     const feed = [
-      ...commits.map(({ _id, receivedAt, repository, branch, message, url, committedAt }) => (
-        { id: _id, kind: "commit" as const, notifiedAt: receivedAt, repository, branch, message, url, committedAt }
+      ...commits.map(({ _id, receivedAt, repository, branch, message, url, committedAt, notificationMessage }) => (
+        { id: _id, kind: "commit" as const, notifiedAt: receivedAt, repository, branch, message: notificationMessage ?? message, url, committedAt }
       )),
-      ...blogs.map((post) => ({ ...post.notification, notifiedAt: post.publishedAt })),
+      ...blogs.map((post) => ({ ...post.notification, message: post.notificationMessage ?? post.notification.message, notifiedAt: post.publishedAt })),
     ].sort((a, b) => b.notifiedAt.getTime() - a.notifiedAt.getTime()
       || b.committedAt.getTime() - a.committedAt.getTime()
       || (b.id > a.id ? 1 : -1));
@@ -156,8 +164,39 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
       commits: cursor.commits + commitCount,
       blogs: cursor.blogs + page.length - commitCount,
     })).toString("base64url") : null;
-    return response.json({ updates: page, nextCursor });
-  });
+    const counts = admin ? await Promise.all([
+      updates.countDocuments({ notificationHidden: { $ne: true } }),
+      posts.countDocuments({ notificationHidden: { $ne: true } }),
+      updates.countDocuments({ notificationHidden: true }),
+      posts.countDocuments({ notificationHidden: true }),
+    ]) : undefined;
+    return response.json({ updates: page, nextCursor, ...(counts ? {
+      counts: { commits: counts[0], blogs: counts[1], removed: counts[2] + counts[3] },
+    } : {}) });
+  }
+
+  router.get("/updates", (request, response) => list(request, response));
+  adminRouter.get("/notifications", (request, response) => list(request, response, true));
+
+  async function moderate(request: Request, response: Response) {
+    const source = request.method === "DELETE" ? request.query : request.body;
+    const id = z.string().regex(/^(?:blog:[a-f0-9-]{36}|\d+:[a-f0-9]{40})$/i).safeParse(source?.id);
+    const message = z.string().trim().min(1).max(300).safeParse(source?.message);
+    if (!id.success || (request.method === "PUT" && !message.success)) {
+      return response.status(422).json({ detail: "Enter a notification message of up to 300 characters." });
+    }
+    const fields = request.method === "DELETE" ? { notificationHidden: true } : { notificationMessage: message.data };
+    const filter = { notificationHidden: { $ne: true } };
+    const result = id.data.startsWith("blog:")
+      ? await posts.updateOne({ _id: id.data.slice(5), ...filter }, { $set: fields })
+      : await updates.updateOne({ _id: id.data, ...filter }, { $set: fields });
+    if (!result.matchedCount) return response.status(404).json({ detail: "This notification is no longer visible." });
+    if (result.modifiedCount) broadcast("event: feed-change\ndata: {}\n\n");
+    return response.sendStatus(204);
+  }
+
+  adminRouter.put("/notifications", moderate);
+  adminRouter.delete("/notifications", moderate);
 
   router.get("/updates/events", (_request, response) => {
     response.set({
@@ -179,7 +218,7 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
   }, 20_000);
   heartbeat.unref();
 
-  return { router, notify, closeStreams() {
+  return { router, adminRouter, notify, closeStreams() {
     clearInterval(heartbeat);
     for (const stream of streams) stream.end();
   } };

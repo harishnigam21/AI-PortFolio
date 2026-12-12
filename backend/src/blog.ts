@@ -38,6 +38,8 @@ interface BlogPost extends z.infer<typeof postSchema> {
   _id: string;
   publishedAt: Date;
   notification: BlogNotification;
+  notificationHidden?: boolean;
+  notificationMessage?: string;
   cover?: z.infer<typeof coverSchema>;
 }
 

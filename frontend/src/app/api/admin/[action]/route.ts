@@ -11,6 +11,7 @@ const methods: Record<string, string[]> = {
   "blog-draft": ["POST"],
   "blog-analytics": ["GET"],
   "email-status": ["GET"],
+  notifications: ["GET", "PUT", "DELETE"],
 };
 
 function sameOrigin(request: NextRequest) {
@@ -66,7 +67,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ action: 
     const page = request.nextUrl.searchParams.get("page");
     if ((action === "blog-analytics" || action === "blog") && page) destination.searchParams.set("page", page);
     const id = request.nextUrl.searchParams.get("id");
-    if (action === "blog" && id) destination.searchParams.set("id", id);
+    if ((action === "blog" || action === "notifications") && id) destination.searchParams.set("id", id);
+    const cursor = request.nextUrl.searchParams.get("cursor");
+    if (action === "notifications" && cursor) destination.searchParams.set("cursor", cursor);
     const response = await fetch(destination, options);
     const forwarded = new Headers({ "Cache-Control": "no-store" });
     for (const name of ["content-type", "set-cookie", "retry-after"]) {
