@@ -450,6 +450,7 @@ function NotificationAnalytics({ confirmChange }: { confirmChange: (message: str
             <h2>Bell feed</h2>
             <p className="portfolio-muted">Changes apply to the bell feed. The original post and commit stay published.</p>
             {!page.updates.length && <p>No visible notifications.</p>}
+            <hr className="mt-3 border-white/10"/>
             <ul className="admin-blog-posts">
               {page.updates.map((update) => (
                 <li key={update.id} className="notification-admin-item">
