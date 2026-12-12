@@ -48,7 +48,7 @@ export default function SubscribeButton() {
           </button>
         </div>
         <form className="subscribe-form" onSubmit={subscribe}>
-          <p className="portfolio-muted">Get new blog posts and GitHub project updates in your inbox.</p>
+          <p className="portfolio-muted">Get one email at 3:00 AM IST on days with new blog posts or GitHub updates.</p>
           <label>Email address
             <input type="email" autoComplete="email" required maxLength={254} value={email}
               onChange={(event) => setEmail(event.target.value)} disabled={pending} />

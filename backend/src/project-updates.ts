@@ -111,7 +111,7 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
       const saved = await updates.find({ _id: { $in: records.map(({ _id }) => _id) }, deliveryId })
         .sort({ receivedAt: 1, committedAt: -1, _id: -1 }).toArray();
       if (saved.length) {
-        await sendPushEmail(`github:${repository.id}:${deliveryId}`, `Project update: ${repository.full_name}`,
+        await sendPushEmail(`github:${repository.id}:${deliveryId}`, `Today's update: ${repository.full_name}`,
           saved.map(({ message, url }) => ({ message, url })), saved[0].receivedAt);
       }
     }

@@ -3,6 +3,7 @@ import { Router, type Response } from "express";
 import { MongoServerError, type Db } from "mongodb";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
+import { digestEmail, nextDigestAt } from "./digest-email.js";
 
 type EmailUpdate = { message: string; url: string };
 interface Subscription {
@@ -15,11 +16,19 @@ interface Subscription {
   verifiedAt?: Date;
   unsubscribeToken?: string;
 }
-interface Delivery {
+interface QueuedUpdate {
   _id: string;
   subject: string;
   updates: EmailUpdate[];
   createdAt: Date;
+  scheduledFor?: Date;
+  done?: boolean;
+}
+interface Delivery {
+  _id: string;
+  updates: EmailUpdate[];
+  sourceIds: string[];
+  scheduledFor: Date;
   availableAt: Date;
   after?: string;
   done?: boolean;
@@ -50,7 +59,8 @@ main{max-width:32rem;margin:auto}button{font:inherit;padding:.5rem .9rem;cursor:
 export function createSubscriptions(db: Db, frontendOrigin: string) {
   const router = Router();
   const subscribers = db.collection<Subscription>("email_subscriptions");
-  const deliveries = db.collection<Delivery>("email_update_deliveries");
+  const updates = db.collection<QueuedUpdate>("email_update_deliveries");
+  const deliveries = db.collection<Delivery>("email_daily_digests");
   const status = db.collection<{ _id: string; retryAt: Date }>("email_delivery_status");
   const statusId = "resend-daily-quota";
   const apiKey = process.env.RESEND_API_KEY?.trim();
@@ -63,6 +73,7 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
     subscribers.createIndex({ verifyHash: 1 }, { sparse: true, unique: true }),
     subscribers.createIndex({ unsubscribeToken: 1 }, { sparse: true, unique: true }),
     subscribers.createIndex({ sendAfter: 1 }),
+    updates.createIndex({ done: 1, scheduledFor: 1 }),
     deliveries.createIndex({ done: 1, availableAt: 1 }),
   ]).catch((error: unknown) => {
     indexes = undefined;
@@ -72,11 +83,11 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
   const link = (action: "confirm" | "unsubscribe", value: string) =>
     new URL(`/api/subscriptions/${action}?token=${value}`, apiOrigin).href;
 
-  async function sendEmail(email: string, subject: string, text: string, key: string) {
+  async function sendEmail(email: string, subject: string, text: string, key: string, html?: string) {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": key },
-      body: JSON.stringify({ from, to: [email], subject: subject.replace(/[\r\n]+/g, " "), text }),
+      body: JSON.stringify({ from, to: [email], subject: subject.replace(/[\r\n]+/g, " "), text, html }),
       signal: AbortSignal.timeout(8_000),
     });
     if (response.ok) return;
@@ -139,7 +150,7 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
     if (!result || !result.modifiedCount) {
       return renderPage(response.status(400), "Confirmation unavailable", "This link is expired or already used. You can request a new link from the portfolio.");
     }
-    return renderPage(response, "Subscription confirmed", "You’re subscribed to new blog posts and project updates.");
+    return renderPage(response, "Subscription confirmed", "You’re subscribed to a daily digest of new blog posts and project updates.");
   });
 
   router.get("/unsubscribe", (_request, response) =>
@@ -152,12 +163,43 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
   });
 
   let active: Promise<void> | undefined;
+  let migratedLegacyQueue = false;
   let stopped = false;
   function processDeliveries() {
     if (stopped || active || !configured) return;
     active = deliverBatch().catch((error: unknown) => {
       console.error("Portfolio update email delivery failed:", error instanceof Error ? error.message : "Unknown error");
     }).finally(() => { active = undefined; });
+  }
+
+  async function prepareDigest(now: Date) {
+    if (!migratedLegacyQueue) {
+      // Old unsent notifications join the next digest instead of going out individually.
+      await updates.updateMany({ done: false, scheduledFor: { $exists: false } },
+        { $set: { scheduledFor: nextDigestAt(now) } });
+      migratedLegacyQueue = true;
+    }
+    const first = await updates.findOne(
+      { done: false, scheduledFor: { $lte: now } },
+      { sort: { scheduledFor: 1 } },
+    );
+    if (!first?.scheduledFor) return;
+
+    const scheduledFor = first.scheduledFor;
+    const candidates = await updates.find({ done: false, scheduledFor }).sort({ createdAt: 1, _id: 1 }).toArray();
+    if (!candidates.length) return;
+    const digest = await deliveries.findOneAndUpdate({ _id: scheduledFor.toISOString() }, {
+      $setOnInsert: {
+        updates: candidates.flatMap((record) => record.updates),
+        sourceIds: candidates.map(({ _id }) => _id),
+        scheduledFor, availableAt: scheduledFor, done: false,
+      },
+    }, { upsert: true, returnDocument: "after" });
+    if (!digest) return;
+    await updates.updateMany({ _id: { $in: digest.sourceIds }, scheduledFor }, { $set: { done: true } });
+    // A source that committed concurrently after the digest snapshot joins the following digest.
+    await updates.updateMany({ done: false, scheduledFor, _id: { $nin: digest.sourceIds } },
+      { $set: { scheduledFor: nextDigestAt(now) } });
   }
 
   async function deliverBatch() {
@@ -187,18 +229,20 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
         throw error;
       }
     }
+    await prepareDigest(now);
+    const deliveryLease = new Date(Date.now() + 60_000);
     const job = await deliveries.findOneAndUpdate(
-      { done: false, availableAt: { $lte: now } },
-      { $set: { availableAt: lease } },
+      { done: false, availableAt: { $lte: new Date() } },
+      { $set: { availableAt: deliveryLease } },
       { sort: { availableAt: 1 }, returnDocument: "after" },
     );
     if (!job) return;
     let after = job.after;
-    const jobFilter = { _id: job._id, availableAt: lease };
+    const jobFilter = { _id: job._id, availableAt: deliveryLease };
     try {
       for (let index = 0; index < 5 && !stopped; index++) {
         const subscriber = await subscribers.findOne({
-          verifiedAt: { $lte: job.createdAt },
+          verifiedAt: { $lte: job.scheduledFor },
           unsubscribeToken: { $exists: true },
           ...(after ? { _id: { $gt: after } } : {}),
         }, { sort: { _id: 1 } });
@@ -206,10 +250,9 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
           await deliveries.updateOne(jobFilter, { $set: { done: true } });
           return;
         }
-        const body = job.updates.map(({ message, url }) => `${message}\n${new URL(url, frontendOrigin).href}`).join("\n\n");
-        await sendEmail(subscriber._id, job.subject,
-          `${body}\n\nTo stop receiving these emails, unsubscribe here:\n${link("unsubscribe", subscriber.unsubscribeToken)}`,
-          `update-${hash(`${job._id}:${subscriber._id}`)}`);
+        const email = digestEmail(job.updates, job.scheduledFor, frontendOrigin, link("unsubscribe", subscriber.unsubscribeToken));
+        await sendEmail(subscriber._id, email.subject, email.text,
+          `digest-${hash(`${job._id}:${subscriber._id}`)}`, email.html);
         after = subscriber._id;
         await deliveries.updateOne(jobFilter, { $set: { after } });
       }
@@ -234,12 +277,11 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
     router,
     enabled: configured,
     quotaStatus,
-    async enqueue(id: string, subject: string, updates: EmailUpdate[], createdAt: Date) {
-      if (!configured || !updates.length) return;
-      await deliveries.updateOne({ _id: id }, {
-        $setOnInsert: { subject, updates, createdAt, availableAt: new Date(), done: false },
+    async enqueue(id: string, subject: string, items: EmailUpdate[], createdAt: Date) {
+      if (!configured || !items.length) return;
+      await updates.updateOne({ _id: id }, {
+        $setOnInsert: { subject, updates: items, createdAt, scheduledFor: nextDigestAt(new Date()), done: false },
       }, { upsert: true });
-      processDeliveries();
     },
     async close() {
       stopped = true;
