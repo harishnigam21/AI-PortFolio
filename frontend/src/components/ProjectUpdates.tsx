@@ -257,7 +257,16 @@ export default function ProjectUpdates() {
 
     const events = new EventSource(`${updatesUrl}/events`);
     events.addEventListener("open", () => void refresh());
-    events.addEventListener("feed-change", () => {
+    events.addEventListener("feed-change", (event: MessageEvent<string>) => {
+      try {
+        const { removedId } = JSON.parse(event.data);
+        if (typeof removedId === "string") {
+          setLatestPage((page) => page && { ...page, updates: page.updates.filter(({ id }) => id !== removedId) });
+          setBlogNotice((notice) => notice?.id === removedId ? undefined : notice);
+        }
+      } catch {
+        // A feed refresh also handles changes from older servers.
+      }
       historyRequest.current?.abort();
       historyRequest.current = null;
       readingLatest.current = true;

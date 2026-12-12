@@ -134,6 +134,16 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
     return !strictUpdates || window.confirm(message);
   }
 
+  function releaseQueuedEmails() {
+    if (!confirmChange("Release queued portfolio updates for email delivery now?")) return;
+    void perform("Releasing queued emails", async () => {
+      const { detail } = await request<{ detail: string }>("email-release", { method: "POST" });
+      setNotice({ text: detail });
+      const refreshed = await request<EmailStatus>("email-status").catch(() => undefined);
+      if (refreshed) setEmailStatus(refreshed);
+    });
+  }
+
   async function perform(label: string, task: () => Promise<void>) {
     setNotice(undefined);
     setOperation(label);
@@ -348,7 +358,14 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
         )}
         {view === "email" && (
           <section className="admin-analytics-scroll" aria-label="Email analytics">
-            <div className="admin-row admin-analytics-heading"><h2>Email analytics</h2></div>
+            <div className="admin-row admin-analytics-heading">
+              <h2>Email analytics</h2>
+              <button type="button" className="admin-small" onClick={releaseQueuedEmails}
+                disabled={Boolean(operation) || !emailStatus?.configured || Boolean(emailStatus.dailyQuotaRetryAt) || !emailStatus.counts.queuedUpdates}>
+                Release queued emails
+              </button>
+            </div>
+            {message}
             {emailStatusError && <p className="admin-notice" role="status">Could not refresh email analytics. The dashboard will retry automatically.</p>}
             {!emailStatus && !emailStatusError && <div className="loading-block blog-skeleton-body" role="status"><span className="sr-only">Loading email analytics</span></div>}
             {emailStatus && <EmailAnalyticsPanel status={emailStatus} />}

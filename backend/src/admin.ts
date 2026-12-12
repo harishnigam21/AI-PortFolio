@@ -35,6 +35,7 @@ export function createAdminRouter(
   notify: (update: BlogNotification, isNew: boolean) => void | Promise<void>,
   emailStatus?: ReturnType<typeof createSubscriptions>["emailStatus"],
   notificationAdmin?: Router,
+  releaseEmail?: ReturnType<typeof createSubscriptions>["releaseQueued"],
 ) {
   const router = Router();
   const sessions = db.collection<{ _id: string; expiresAt: Date }>("admin_sessions");
@@ -111,6 +112,11 @@ export function createAdminRouter(
   if (notificationAdmin) router.use(notificationAdmin);
   router.get("/email-status", async (_request, response) => {
     response.json(emailStatus ? await emailStatus() : { dailyQuotaRetryAt: null });
+  });
+  router.post("/email-release", async (_request, response) => {
+    if (!releaseEmail) return response.status(503).json({ detail: "Email delivery is not configured." });
+    const { status, detail } = await releaseEmail();
+    return response.status(status).json({ detail });
   });
 
   router.get("/portfolio", async (_request, response) => {

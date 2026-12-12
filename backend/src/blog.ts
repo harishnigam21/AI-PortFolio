@@ -37,7 +37,7 @@ export type BlogNotification = {
 interface BlogPost extends z.infer<typeof postSchema> {
   _id: string;
   publishedAt: Date;
-  notification: BlogNotification;
+  notification?: BlogNotification;
   notificationHidden?: boolean;
   notificationMessage?: string;
   cover?: z.infer<typeof coverSchema>;
@@ -113,11 +113,15 @@ export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification,
     const result = postSchema.extend({ id: idSchema, cover: coverSchema.optional() }).safeParse(request.body);
     if (!result.success) return response.status(422).json({ detail: "Check the title, summary, article length, and cover image settings." });
     const { id, cover, ...fields } = result.data;
-    const post = await blogPosts(db).findOneAndUpdate({ _id: id }, {
-      $set: { ...fields, "notification.message": fields.title, ...(cover ? { cover } : {}) },
+    const posts = blogPosts(db);
+    const post = await posts.findOneAndUpdate({ _id: id }, {
+      $set: { ...fields, ...(cover ? { cover } : {}) },
       ...(!cover ? { $unset: { cover: "" } } : {}),
     }, { returnDocument: "after" });
-    return post ? response.json(publicPost(post)) : response.status(404).json({ detail: "Post not found." });
+    if (!post) return response.status(404).json({ detail: "Post not found." });
+    await posts.updateOne({ _id: id, notificationHidden: { $ne: true }, notification: { $exists: true } },
+      { $set: { "notification.message": fields.title } });
+    return response.json(publicPost(post));
   });
 
   router.delete("/blog", async (request, response) => {
@@ -169,7 +173,7 @@ export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification,
       || !isDeepStrictEqual(existing.cover, fields.cover)) {
       return response.status(409).json({ detail: "This publish request already created a post with different content." });
     }
-    await notify(existing.notification, false);
+    if (existing.notification && !existing.notificationHidden) await notify(existing.notification, false);
     return response.json(publicPost(existing));
   });
 

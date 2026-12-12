@@ -219,9 +219,15 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
     const scheduledFor = first.scheduledFor;
     const candidates = await updates.find({ done: false, scheduledFor }).sort({ createdAt: 1, _id: 1 }).toArray();
     if (!candidates.length) return;
+    const items = candidates.flatMap((record) => record.updates);
+    if (!items.length) {
+      await updates.updateMany({ _id: { $in: candidates.map(({ _id }) => _id) }, scheduledFor, "updates.0": { $exists: false } },
+        { $set: { done: true } });
+      return;
+    }
     const digest = await deliveries.findOneAndUpdate({ _id: scheduledFor.toISOString() }, {
       $setOnInsert: {
-        updates: candidates.flatMap((record) => record.updates),
+        updates: items,
         sourceIds: candidates.map(({ _id }) => _id),
         scheduledFor, availableAt: scheduledFor, done: false,
       },
@@ -313,7 +319,7 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
       subscribers.countDocuments({ verifiedAt: { $exists: true } }),
       subscribers.countDocuments({ verifiedAt: { $exists: false }, expiresAt: { $gt: now } }),
       subscribers.countDocuments({ pendingVerification: { $exists: true }, expiresAt: { $gt: now } }),
-      updates.countDocuments({ done: false }),
+      updates.countDocuments({ done: false, "updates.0": { $exists: true } }),
       deliveries.countDocuments({ done: false }),
       updates.countDocuments({ done: false, scheduledFor: { $lte: late } }),
       deliveries.countDocuments({ done: false, scheduledFor: { $lte: late } }),
@@ -335,6 +341,18 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
     router,
     enabled: configured,
     emailStatus,
+    async releaseQueued() {
+      if (!configured) return { status: 503, detail: "Email delivery is not configured." };
+      if (await quotaStatus()) return { status: 409, detail: "Resend’s daily limit is active. Queued emails will retry after the reset." };
+      const now = new Date();
+      const write = await updates.updateMany({
+        done: false, "updates.0": { $exists: true },
+        $or: [{ scheduledFor: { $gt: now } }, { scheduledFor: { $exists: false } }],
+      }, { $set: { scheduledFor: now } });
+      processDeliveries();
+      return { status: 202, detail: write.modifiedCount
+        ? "Queued updates were released for delivery." : "No updates were waiting for their scheduled send." };
+    },
     async enqueue(id: string, subject: string, items: EmailUpdate[], createdAt: Date) {
       if (!configured || !items.length) return;
       await updates.updateOne({ _id: id }, {

@@ -60,6 +60,7 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
   const router = express.Router();
   const adminRouter = express.Router();
   const updates = db.collection<ProjectUpdate>("project_updates");
+  const deletedCommits = db.collection<{ _id: string }>("deleted_commit_notifications");
   const posts = blogPosts(db);
   const streams = new Set<Response>();
   const newestFirst = { receivedAt: -1, committedAt: -1, _id: -1 } as const;
@@ -99,6 +100,8 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
     const receivedAt = new Date();
     const deliveryId = request.get("x-github-delivery")?.match(/^[a-f0-9-]{36}$/i)?.[0]
       ?? createHash("sha256").update(request.body).digest("hex");
+    const keys = commits.map(({ id }) => `${repository.id}:${id.toLowerCase()}`);
+    const deletedKeys = new Set(await deletedCommits.distinct("_id", { _id: { $in: keys } }));
     const records = commits.map((commit): ProjectUpdate => ({
         _id: `${repository.id}:${commit.id.toLowerCase()}`,
         repository: repository.full_name,
@@ -108,11 +111,14 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
         committedAt: new Date(commit.timestamp),
         receivedAt,
         deliveryId,
-    }));
+    })).filter(({ _id }) => !deletedKeys.has(_id));
+    if (!records.length) return response.sendStatus(204);
     const write = await updates.bulkWrite(records.map((record) => ({
       updateOne: { filter: { _id: record._id }, update: { $setOnInsert: record }, upsert: true },
     })), { ordered: false });
 
+    const removedDuringPush = await deletedCommits.distinct("_id", { _id: { $in: records.map(({ _id }) => _id) } });
+    if (removedDuringPush.length) await updates.deleteMany({ _id: { $in: removedDuringPush } });
     if (write.upsertedCount > 0) notify();
     if (sendPushEmail) {
       const saved = await updates.find({ _id: { $in: records.map(({ _id }) => _id) }, deliveryId })
@@ -142,7 +148,7 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
     const [commits, blogs] = await Promise.all([
       updates.find({ receivedAt: { $lte: snapshot }, notificationHidden: { $ne: true } })
         .sort(newestFirst).skip(cursor.commits).limit(limit).toArray(),
-      posts.find({ publishedAt: { $lte: snapshot }, notificationHidden: { $ne: true } },
+      posts.find({ publishedAt: { $lte: snapshot }, notificationHidden: { $ne: true }, notification: { $exists: true } },
         { projection: { notification: 1, publishedAt: 1, notificationMessage: 1 } })
         .sort(blogSort).skip(cursor.blogs).limit(limit).toArray(),
     ]);
@@ -150,7 +156,8 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
       ...commits.map(({ _id, receivedAt, repository, branch, message, url, committedAt, notificationMessage }) => (
         { id: _id, kind: "commit" as const, notifiedAt: receivedAt, repository, branch, message: notificationMessage ?? message, url, committedAt }
       )),
-      ...blogs.map((post) => ({ ...post.notification, message: post.notificationMessage ?? post.notification.message, notifiedAt: post.publishedAt })),
+      ...blogs.flatMap(({ notification, notificationMessage, publishedAt }) => notification
+        ? [{ ...notification, message: notificationMessage ?? notification.message, notifiedAt: publishedAt }] : []),
     ].sort((a, b) => b.notifiedAt.getTime() - a.notifiedAt.getTime()
       || b.committedAt.getTime() - a.committedAt.getTime()
       || (b.id > a.id ? 1 : -1));
@@ -166,12 +173,13 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
     })).toString("base64url") : null;
     const counts = admin ? await Promise.all([
       updates.countDocuments({ notificationHidden: { $ne: true } }),
-      posts.countDocuments({ notificationHidden: { $ne: true } }),
+      posts.countDocuments({ notificationHidden: { $ne: true }, notification: { $exists: true } }),
       updates.countDocuments({ notificationHidden: true }),
       posts.countDocuments({ notificationHidden: true }),
+      deletedCommits.countDocuments(),
     ]) : undefined;
     return response.json({ updates: page, nextCursor, ...(counts ? {
-      counts: { commits: counts[0], blogs: counts[1], removed: counts[2] + counts[3] },
+      counts: { commits: counts[0], blogs: counts[1], removed: counts[2] + counts[3] + counts[4] },
     } : {}) });
   }
 
@@ -185,13 +193,27 @@ export function createProjectUpdatesRouter(db: Db, secret?: string, sendPushEmai
     if (!id.success || (request.method === "PUT" && !message.success)) {
       return response.status(422).json({ detail: "Enter a notification message of up to 300 characters." });
     }
-    const fields = request.method === "DELETE" ? { notificationHidden: true } : { notificationMessage: message.data };
     const filter = { notificationHidden: { $ne: true } };
-    const result = id.data.startsWith("blog:")
-      ? await posts.updateOne({ _id: id.data.slice(5), ...filter }, { $set: fields })
-      : await updates.updateOne({ _id: id.data, ...filter }, { $set: fields });
-    if (!result.matchedCount) return response.status(404).json({ detail: "This notification is no longer visible." });
-    if (result.modifiedCount) broadcast("event: feed-change\ndata: {}\n\n");
+    const removing = request.method === "DELETE";
+    const isBlog = id.data.startsWith("blog:");
+    if (removing && !isBlog && await updates.findOne({ _id: id.data, ...filter }, { projection: { _id: 1 } })) {
+      await deletedCommits.updateOne({ _id: id.data }, { $setOnInsert: { _id: id.data } }, { upsert: true });
+    }
+    const result = isBlog
+      ? await posts.findOneAndUpdate({ _id: id.data.slice(5), ...filter }, removing
+        ? { $set: { notificationHidden: true }, $unset: { notification: "", notificationMessage: "" } }
+        : { $set: { notificationMessage: message.data } })
+      : removing ? await updates.findOneAndDelete({ _id: id.data, ...filter })
+        : await updates.findOneAndUpdate({ _id: id.data, ...filter }, { $set: { notificationMessage: message.data } });
+    if (!result) return response.status(404).json({ detail: "This notification is no longer visible." });
+    broadcast(`event: feed-change\ndata: ${JSON.stringify(removing ? { removedId: id.data } : {})}\n\n`);
+    if (removing) {
+      const url = "url" in result ? result.url : result.notification?.url;
+      if (url) {
+        const queued = db.collection<{ done: boolean; updates: { url: string }[] }>("email_update_deliveries");
+        await queued.updateMany({ done: false, "updates.url": url }, { $pull: { updates: { url } } });
+      }
+    }
     return response.sendStatus(204);
   }
 

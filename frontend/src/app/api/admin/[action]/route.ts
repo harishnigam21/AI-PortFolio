@@ -11,6 +11,7 @@ const methods: Record<string, string[]> = {
   "blog-draft": ["POST"],
   "blog-analytics": ["GET"],
   "email-status": ["GET"],
+  "email-release": ["POST"],
   notifications: ["GET", "PUT", "DELETE"],
 };
 
