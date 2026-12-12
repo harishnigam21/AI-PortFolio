@@ -669,6 +669,18 @@ body:has(.header-drawer[open]) {
 .blog-comments time {
   margin-inline-start: 0.5rem;
 }
+.blog-comments > li > ul {
+  margin-inline-start: 1rem;
+  margin-block-start: .65rem;
+  padding-inline-start: .75rem;
+  border-inline-start: 1px solid var(--line);
+}
+.blog-comments button { margin-top: .45rem; }
+.blog-skeleton { display: grid; gap: .9rem; }
+.blog-skeleton-heading, .blog-skeleton-line, .blog-skeleton-body { border-radius: .4rem; }
+.blog-skeleton-heading { height: 2.7rem; width: min(26rem, 75%); }
+.blog-skeleton-line { height: .95rem; }
+.blog-skeleton-body { height: 5.5rem; }
 .blog-comments p {
   white-space: pre-wrap;
 }

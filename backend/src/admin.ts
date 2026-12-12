@@ -1,7 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import express, { Router, type Request, type Response } from "express";
-import { rateLimit } from "express-rate-limit";
-import type { Db } from "mongodb";
+import { MongoServerError, type Db } from "mongodb";
 import { z } from "zod";
 import { cloudinaryConfigured, isSupportedImage, maximumImageSize, portfolioFolders, uploadPortfolioImage } from "./cloudinary-media.js";
 import { getPortfolioSnapshot, savePortfolio } from "./portfolio-store.js";
@@ -37,8 +36,10 @@ export function createAdminRouter(
 ) {
   const router = Router();
   const sessions = db.collection<{ _id: string; expiresAt: Date }>("admin_sessions");
+  const attempts = db.collection<{ _id: string; count: number; expiresAt: Date }>("admin_login_attempts");
   const password = process.env.ADMIN_PASSWORD;
   let sessionIndex: Promise<string> | undefined;
+  let attemptIndex: Promise<string> | undefined;
   router.use((request, response, next) => {
     response.set("Cache-Control", "no-store");
     if (!password || password.length < 12) {
@@ -53,14 +54,25 @@ export function createAdminRouter(
     next();
   });
 
-  router.post("/login", rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 10,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    skipSuccessfulRequests: true,
-    message: { detail: "Too many sign-in attempts. Try again later." },
-  }), async (request, response) => {
+  router.post("/login", async (request, response) => {
+    const windowMs = 15 * 60_000;
+    const now = Date.now();
+    const bucket = String(Math.floor(now / windowMs));
+    const expiresAt = new Date((Number(bucket) + 1) * windowMs);
+    attemptIndex ??= attempts.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch((error) => {
+      attemptIndex = undefined;
+      throw error;
+    });
+    await attemptIndex;
+    try {
+      await attempts.updateOne({ _id: bucket, count: { $lt: 10 } },
+        { $inc: { count: 1 }, $setOnInsert: { expiresAt } }, { upsert: true });
+    } catch (error) {
+      if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
+      response.set("Retry-After", String(Math.max(1, Math.ceil((expiresAt.getTime() - Date.now()) / 1000))))
+        .status(429).json({ detail: "Too many failed sign-in attempts. Try again after the lockout window." });
+      return;
+    }
     const supplied: unknown = request.body?.password;
     if (typeof supplied !== "string" || supplied.length > 1_024
       || !timingSafeEqual(Buffer.from(digest(supplied)), Buffer.from(digest(password!)))) {
@@ -75,6 +87,7 @@ export function createAdminRouter(
     await sessionIndex;
     const token = randomBytes(32).toString("hex");
     await sessions.insertOne({ _id: digest(token), expiresAt: new Date(Date.now() + sessionDuration) });
+    await attempts.deleteOne({ _id: bucket });
     response.cookie(sessionCookie, token, { ...cookieFlags, maxAge: sessionDuration }).sendStatus(204);
   });
 

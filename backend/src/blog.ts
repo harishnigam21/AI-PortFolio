@@ -55,6 +55,8 @@ interface Comment {
   author: string;
   message: string;
   createdAt: Date;
+  parentId?: string;
+  parentAuthor?: string;
 }
 
 export const blogPosts = (db: Db) => db.collection<BlogPost>("blog_posts");
@@ -90,6 +92,44 @@ function parsePage(query: unknown) {
 
 export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification, isNew: boolean) => void | Promise<void>) {
   const router = Router();
+
+  router.get("/blog", async (request, response) => {
+    const posts = blogPosts(db);
+    if (request.query.id !== undefined) {
+      const id = idSchema.safeParse(request.query.id);
+      const post = id.success && await posts.findOne({ _id: id.data });
+      return post ? response.json(publicPost(post)) : response.status(404).json({ detail: "Post not found." });
+    }
+    const page = parsePage(request.query.page);
+    if (!page) return response.sendStatus(400);
+    const records = await posts.find({}, { projection: { title: 1 } }).sort(blogSort)
+      .skip((page - 1) * pageSize).limit(pageSize + 1).toArray();
+    return response.json({ posts: records.slice(0, pageSize).map(({ _id, title }) => ({ id: _id, title })), hasNext: records.length > pageSize });
+  });
+
+  router.put("/blog", async (request, response) => {
+    const result = postSchema.extend({ id: idSchema, cover: coverSchema.optional() }).safeParse(request.body);
+    if (!result.success) return response.status(422).json({ detail: "Check the title, summary, article length, and cover image settings." });
+    const { id, cover, ...fields } = result.data;
+    const post = await blogPosts(db).findOneAndUpdate({ _id: id }, {
+      $set: { ...fields, "notification.message": fields.title, ...(cover ? { cover } : {}) },
+      ...(!cover ? { $unset: { cover: "" } } : {}),
+    }, { returnDocument: "after" });
+    return post ? response.json(publicPost(post)) : response.status(404).json({ detail: "Post not found." });
+  });
+
+  router.delete("/blog", async (request, response) => {
+    const id = idSchema.safeParse(request.query.id);
+    if (!id.success) return response.sendStatus(422);
+    const postId = id.data;
+    await blogPosts(db).deleteOne({ _id: postId });
+    await Promise.all([
+      db.collection<Engagement>("blog_engagement").deleteMany({ postId }),
+      db.collection<Comment>("blog_comments").deleteMany({ postId }),
+      db.collection<{ _id: string }>("email_update_deliveries").deleteOne({ _id: `blog:${postId}` }),
+    ]);
+    return response.sendStatus(204);
+  });
 
   router.post("/blog-draft", async (request, response) => {
     const notes = z.string().trim().min(1).max(6_000).safeParse(request.body?.notes);
@@ -244,8 +284,8 @@ export function createBlogRouter(db: Db) {
       totals(id, visitorId(request.get("x-blog-visitor"))),
       comments.find({ postId: id }, { projection: { postId: 0 } }).sort({ createdAt: -1, _id: -1 }).limit(50).toArray(),
     ]);
-    return response.json({ ...stats, comments: latest.map(({ _id, author, message, createdAt }) =>
-      ({ id: _id, author, message, createdAt })) });
+    return response.json({ ...stats, comments: latest.map(({ _id, author, message, createdAt, parentId, parentAuthor }) =>
+      ({ id: _id, author, message, createdAt, parentId, parentAuthor })) });
   });
 
   const commentLimit = rateLimit({
@@ -283,18 +323,22 @@ export function createBlogRouter(db: Db) {
       id: idSchema,
       author: z.string().trim().max(50),
       message: z.string().trim().min(1).max(1_000),
+      parentId: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     }).safeParse(request.body);
     if (!visitor || !input.success) return response.status(422).json({ detail: "Enter a comment of up to 1,000 characters." });
     if (!id || !await posts.findOne({ _id: id }, { projection: { _id: 1 } })) return response.sendStatus(404);
     const key = activityId(id, `${visitor}:${input.data.id}`);
     const author = input.data.author || "Anonymous";
-    const { message } = input.data;
+    const { message, parentId } = input.data;
+    const parent = parentId ? await comments.findOne({ _id: parentId, postId: id }) : null;
+    if (parentId && !parent) return response.status(404).json({ detail: "The comment you’re replying to was not found." });
     const write = await comments.updateOne({ _id: key }, { $setOnInsert: {
       _id: key, postId: id, author, message, createdAt: new Date(),
+      ...(parent ? { parentId: parent._id, parentAuthor: parent.author } : {}),
     } }, { upsert: true });
     if (write.upsertedCount) return response.sendStatus(201);
     const previous = await comments.findOne({ _id: key });
-    if (previous?.author !== author || previous.message !== message) {
+    if (previous?.author !== author || previous.message !== message || previous.parentId !== parentId) {
       return response.status(409).json({ detail: "This comment was already submitted. Reload to see it." });
     }
     return response.sendStatus(204);

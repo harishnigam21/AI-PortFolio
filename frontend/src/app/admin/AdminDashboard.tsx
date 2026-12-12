@@ -296,7 +296,7 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
         )}
         <div className="admin-analytics-scroll" hidden={view !== "blog"}>
           {view === "blog" && operation !== "Generating draft" && message}
-          <BlogEditor perform={perform} operation={operation} uploadsEnabled={snapshot.cloudinaryConfigured} />
+          <BlogEditor active={view === "blog"} perform={perform} operation={operation} uploadsEnabled={snapshot.cloudinaryConfigured} />
         </div>
         {view === "blog-analytics" && (
           <section className="admin-analytics-scroll" aria-label="Blog analytics">
@@ -314,7 +314,8 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
   );
 }
 
-function BlogEditor({ perform, operation, uploadsEnabled }: {
+function BlogEditor({ active, perform, operation, uploadsEnabled }: {
+  active: boolean;
   perform: (label: string, task: () => Promise<void>) => Promise<void>;
   operation: string;
   uploadsEnabled: boolean;
@@ -323,6 +324,11 @@ function BlogEditor({ perform, operation, uploadsEnabled }: {
   const [draft, setDraft] = useState<BlogDraft>({ title: "", summary: "", content: "" });
   const [publishId, setPublishId] = useState<string>();
   const [published, setPublished] = useState<string>();
+  const [editing, setEditing] = useState<string>();
+  const [page, setPage] = useState(1);
+  const [refresh, setRefresh] = useState(0);
+  const [posts, setPosts] = useState<{ posts: { id: string; title: string }[]; hasNext: boolean }>();
+  const [listError, setListError] = useState(false);
   const [cover, setCover] = useState<BlogCover>();
   const [placement, setPlacement] = useState("cover");
   const [alignment, setAlignment] = useState("full");
@@ -330,6 +336,51 @@ function BlogEditor({ perform, operation, uploadsEnabled }: {
   const article = useRef<HTMLTextAreaElement>(null);
   const busy = Boolean(operation);
   const generating = operation === "Generating draft";
+
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    void request<NonNullable<typeof posts>>(`blog?page=${page}`, { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) { setPosts(result); setListError(false); }
+      }).catch(() => {
+        if (!controller.signal.aborted) setListError(true);
+      });
+    return () => controller.abort();
+  }, [active, page, refresh]);
+
+  function resetDraft() {
+    setEditing(undefined);
+    setPublishId(undefined);
+    setDraft({ title: "", summary: "", content: "" });
+    setNotes("");
+    setCover(undefined);
+    setAlt("");
+  }
+
+  function editPost(id: string) {
+    if (draft.content && !window.confirm("Replace the current editor contents?")) return;
+    void perform("Loading post", async () => {
+      const { title, summary, content, cover: savedCover } =
+        await request<BlogDraft & { cover?: BlogCover }>(`blog?id=${id}`);
+      resetDraft();
+      setDraft({ title, summary, content });
+      setCover(savedCover);
+      setEditing(id);
+      setPublished(undefined);
+    });
+  }
+
+  function deletePost(id: string, title: string) {
+    if (!window.confirm(`Delete “${title}” and its comments and reactions?`)) return;
+    void perform("Deleting post", async () => {
+      await request(`blog?id=${id}`, { method: "DELETE" });
+      if (editing === id) resetDraft();
+      if (published === id) setPublished(undefined);
+      if (page > 1 && posts?.posts.length === 1) setPage(page - 1);
+      else setRefresh((current) => current + 1);
+    });
+  }
 
   function generate() {
     if (draft.content && !window.confirm("Replace the current draft with a new AI draft?")) return;
@@ -342,16 +393,13 @@ function BlogEditor({ perform, operation, uploadsEnabled }: {
 
   function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const id = publishId ?? crypto.randomUUID();
+    const id = editing ?? publishId ?? crypto.randomUUID();
     setPublishId(id);
-    void perform("Publishing post", async () => {
-      const post = await request<{ id: string }>("blog", json("POST", { ...draft, id, cover }));
-      setPublishId(undefined);
+    void perform(editing ? "Saving post" : "Publishing post", async () => {
+      const post = await request<{ id: string }>("blog", json(editing ? "PUT" : "POST", { ...draft, id, cover }));
+      resetDraft();
       setPublished(post.id);
-      setDraft({ title: "", summary: "", content: "" });
-      setNotes("");
-      setCover(undefined);
-      setAlt("");
+      setRefresh((current) => current + 1);
     });
   }
 
@@ -377,7 +425,32 @@ function BlogEditor({ perform, operation, uploadsEnabled }: {
 
   return (
     <section className="admin-panel">
-      <h2>New blog post</h2>
+      <h2>Published posts</h2>
+      {listError && <p role="alert">Could not load posts. <button type="button" className="admin-small" onClick={() => setRefresh((current) => current + 1)}>Retry</button></p>}
+      {!posts && !listError && <div className="loading-block blog-skeleton-line" role="status"><span className="sr-only">Loading posts</span></div>}
+      {posts?.posts.length === 0 && <p className="portfolio-muted">No published posts on this page.</p>}
+      <ul className="admin-blog-posts">
+        {posts?.posts.map(({ id, title }) => (
+          <li className="admin-row" key={id}>
+            <Link href={`/blog/${id}`}>{title}</Link>
+            <div className="header-actions">
+              <button className="admin-small" type="button" disabled={busy} onClick={() => editPost(id)}>Edit</button>
+              <button className="admin-small admin-remove" type="button" disabled={busy} onClick={() => deletePost(id, title)}>Delete</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {(page > 1 || posts?.hasNext) && <nav className="header-actions" aria-label="Published post pages">
+        <button className="admin-small" type="button" disabled={busy || page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+        <span>Page {page}</span>
+        <button className="admin-small" type="button" disabled={busy || !posts?.hasNext} onClick={() => setPage(page + 1)}>Next</button>
+      </nav>}
+      <div className="admin-row admin-blog-editor-heading">
+        <h2>{editing ? "Edit blog post" : "New blog post"}</h2>
+        {editing && <button type="button" className="admin-small" disabled={busy} onClick={() => {
+          if (window.confirm("Discard editor changes?")) resetDraft();
+        }}>Cancel editing</button>}
+      </div>
       <fieldset className="blog-form" disabled={busy}>
         <label>
           Rough notes for an AI draft
@@ -442,10 +515,10 @@ function BlogEditor({ perform, operation, uploadsEnabled }: {
               </div>
             )}
           </fieldset>
-          <button className="portfolio-button primary-button" type="submit">Publish post</button>
+          <button className="portfolio-button primary-button" type="submit">{editing ? "Save changes" : "Publish post"}</button>
         </fieldset>
       </form>
-      {published && <p role="status">Published. <Link href={`/blog/${published}`} className="underline">View post</Link></p>}
+      {published && <p role="status">Post saved. <Link href={`/blog/${published}`} className="underline">View post</Link></p>}
     </section>
   );
 }

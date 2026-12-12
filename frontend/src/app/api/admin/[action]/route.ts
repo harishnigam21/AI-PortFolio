@@ -7,7 +7,7 @@ const methods: Record<string, string[]> = {
   portfolio: ["GET", "PUT"],
   upload: ["POST"],
   analytics: ["GET"],
-  blog: ["POST"],
+  blog: ["GET", "POST", "PUT", "DELETE"],
   "blog-draft": ["POST"],
   "blog-analytics": ["GET"],
   "email-status": ["GET"],
@@ -64,7 +64,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ action: 
     const folder = request.nextUrl.searchParams.get("folder");
     if (action === "upload" && folder) destination.searchParams.set("folder", folder);
     const page = request.nextUrl.searchParams.get("page");
-    if (action === "blog-analytics" && page) destination.searchParams.set("page", page);
+    if ((action === "blog-analytics" || action === "blog") && page) destination.searchParams.set("page", page);
+    const id = request.nextUrl.searchParams.get("id");
+    if (action === "blog" && id) destination.searchParams.set("id", id);
     const response = await fetch(destination, options);
     const forwarded = new Headers({ "Cache-Control": "no-store" });
     for (const name of ["content-type", "set-cookie", "retry-after"]) {
@@ -79,4 +81,4 @@ async function proxy(request: NextRequest, context: { params: Promise<{ action: 
   }
 }
 
-export { proxy as GET, proxy as POST, proxy as PUT };
+export { proxy as GET, proxy as POST, proxy as PUT, proxy as DELETE };
