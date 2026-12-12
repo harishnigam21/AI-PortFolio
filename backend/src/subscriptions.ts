@@ -74,6 +74,7 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.SUBSCRIPTION_EMAIL_FROM?.trim();
   const apiOrigin = process.env.SUBSCRIPTION_API_ORIGIN?.trim();
+  const siteOrigin = process.env.SUBSCRIPTION_SITE_ORIGIN?.trim() || frontendOrigin;
   const configured = Boolean(apiKey && from && apiOrigin && /^https?:\/\//.test(apiOrigin) && URL.canParse(apiOrigin));
   let indexes: Promise<string[]> | undefined;
   const ensureIndexes = () => indexes ??= Promise.all([
@@ -287,7 +288,7 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
           await deliveries.updateOne(jobFilter, { $set: { done: true } });
           return;
         }
-        const email = digestEmail(job.updates, job.scheduledFor, frontendOrigin, link("unsubscribe", subscriber.unsubscribeToken));
+        const email = digestEmail(job.updates, job.scheduledFor, siteOrigin, link("unsubscribe", subscriber.unsubscribeToken));
         await sendEmail(subscriber._id, email.subject, email.text,
           `digest-${hash(`${job._id}:${subscriber._id}`)}`, email.html);
         after = subscriber._id;

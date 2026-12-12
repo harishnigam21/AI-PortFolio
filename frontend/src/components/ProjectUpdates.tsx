@@ -19,6 +19,7 @@ interface UpdateDetails {
 }
 
 type BlogUpdate = UpdateDetails & { kind: "blog" };
+const blogHref = (id: string) => `/blog/${id.replace(/^blog:/, "")}`;
 type ProjectUpdate =
   | BlogUpdate
   | (UpdateDetails & { kind?: "commit"; repository: string; branch: string });
@@ -282,8 +283,7 @@ export default function ProjectUpdates() {
           update?.kind === "blog" &&
           typeof update.id === "string" &&
           typeof update.message === "string" &&
-          typeof update.url === "string" &&
-          /^\/blog\/[a-f0-9-]{36}$/i.test(update.url)
+          /^blog:[a-f0-9-]{36}$/i.test(update.id)
         ) {
           announce(update);
         }
@@ -384,7 +384,7 @@ export default function ProjectUpdates() {
                           <span className="blognotify">
                             Blog -{" "}
                           </span>
-                          <Link href={update.url}>{update.message}</Link>
+                          <Link href={blogHref(update.id)}>{update.message}</Link>
                         </div>
                       ) : (
                         <>
@@ -446,7 +446,7 @@ export default function ProjectUpdates() {
             <div role="status">
               <p>New blog post</p>
               <Link
-                href={blogNotice.url}
+                href={blogHref(blogNotice.id)}
                 onClick={() => setBlogNotice(undefined)}
               >
                 {blogNotice.message}

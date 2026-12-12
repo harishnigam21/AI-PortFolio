@@ -13,15 +13,19 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) =>
 const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone: digestTimeZone });
 
 export function digestEmail(updates: DigestUpdate[], scheduledFor: Date, frontendOrigin: string, unsubscribe: string) {
+  const entries = updates.map(({ message, url }) => {
+    const target = new URL(url, frontendOrigin);
+    const isBlog = /^\/blog\/[^/]+\/?$/.test(target.pathname);
+    return { message, isBlog, url: isBlog ? new URL(target.pathname, frontendOrigin).href : target.href };
+  });
   const groups = [
-    { title: "New blog posts", action: "Read post", items: updates.filter(({ url }) => url.startsWith("/blog/")) },
-    { title: "Project updates", action: "View commit", items: updates.filter(({ url }) => !url.startsWith("/blog/")) },
+    { title: "New blog posts", action: "Read post", items: entries.filter(({ isBlog }) => isBlog) },
+    { title: "Project updates", action: "View commit", items: entries.filter(({ isBlog }) => !isBlog) },
   ].filter(({ items }) => items.length);
   const date = dateFormat.format(scheduledFor);
-  const publicUrl = (url: string) => new URL(url, frontendOrigin).href;
   const text = [
     `Portfolio updates · ${date}`,
-    ...groups.map(({ title, items }) => `${title}\n${items.map(({ message, url }) => `• ${message}\n  ${publicUrl(url)}`).join("\n")}`),
+    ...groups.map(({ title, items }) => `${title}\n${items.map(({ message, url }) => `• ${message}\n  ${url}`).join("\n")}`),
     `Unsubscribe: ${unsubscribe}`,
   ].join("\n\n");
   const sections = groups.map(({ title, action, items }) => `
@@ -29,7 +33,7 @@ export function digestEmail(updates: DigestUpdate[], scheduledFor: Date, fronten
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
       ${items.map(({ message, url }) => `<tr><td style="border-bottom:1px solid #e5dbcf;padding:12px 0">
         <strong style="color:#25221e">${escapeHtml(message)}</strong><br>
-        <a href="${escapeHtml(publicUrl(url))}" style="color:#913b29;font-size:14px">${action}</a>
+        <a href="${escapeHtml(url)}" style="color:#913b29;font-size:14px">${action}</a>
       </td></tr>`).join("")}
     </table>`).join("");
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
