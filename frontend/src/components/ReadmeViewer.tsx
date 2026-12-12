@@ -3,13 +3,30 @@ import ReactMarkdown, { type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
-export default function ReadmeViewer({ content }: { content: string }) {
+import { BlogImageTrigger } from "./BlogImageViewer";
+
+export default function ReadmeViewer({ content, viewImages = false }: { content: string; viewImages?: boolean }) {
   return (
     <article className="readme-content w-full pb-5 wrap-anywhere">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeRaw, rehypeSanitize]}
         components={{
+          ...(viewImages && {
+            img: ({ src, alt, title }) => typeof src === "string" && src ? (
+              <BlogImageTrigger src={src.replace("/image/upload/f_auto,q_auto,w_1400/", "/image/upload/")} alt={alt ?? ""}>
+                <img src={src} alt={alt ?? ""} title={title} loading="lazy" />
+              </BlogImageTrigger>
+            ) : null,
+            a: ({ href, title, id, children }) => (
+              <a href={href} title={title} id={id}>{React.Children.map(children, (child) =>
+                React.isValidElement<ExtraProps & { src?: string; alt?: string; title?: string }>(child)
+                  && child.props.node?.tagName === "img"
+                  ? <img src={child.props.src} alt={child.props.alt ?? ""} title={child.props.title} loading="lazy" />
+                  : child,
+              )}</a>
+            ),
+          }),
           h1: ({ children }) => {
             const text = String(children);
             const id = text.toLowerCase().replace(/\s+/g, "-");

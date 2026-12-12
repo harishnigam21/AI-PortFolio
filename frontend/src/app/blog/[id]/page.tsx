@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import ReadmeViewer from "../../../components/ReadmeViewer";
 import BlogCoverImage from "../../../components/BlogCoverImage";
+import BlogImageViewer, { BlogImageTrigger } from "../../../components/BlogImageViewer";
 import type { BlogCover } from "../../../types/blog";
 import { backendUrl } from "../../../services/portfolio";
 import BlogActivity from "./BlogActivity";
@@ -40,8 +41,14 @@ export default async function PostPage({ params }: Props) {
           <h1 className="section-heading">{post.title}</h1>
           <p>{post.summary}</p>
         </header>
-        {post.cover && <BlogCoverImage cover={post.cover} wide />}
-        <ReadmeViewer content={post.content} />
+        <BlogImageViewer>
+          {post.cover && (
+            <BlogImageTrigger src={post.cover.url} alt={post.cover.alt} className="blog-cover-trigger">
+              <BlogCoverImage cover={post.cover} wide />
+            </BlogImageTrigger>
+          )}
+          <ReadmeViewer content={post.content} viewImages />
+        </BlogImageViewer>
       </article>
       <BlogActivity key={post.id} postId={post.id} />
     </main>
