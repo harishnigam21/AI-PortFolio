@@ -50,11 +50,11 @@ export async function formatProjectDetails(source: { long?: string; tech?: strin
   return { long: long || undefined, tech: [...new Set(tech)].join(", ") || undefined };
 }
 
-export async function generateBlogDraft(notes: string): Promise<unknown> {
+export async function generateBlogDraft(notes: string, targetWords: number): Promise<unknown> {
   const reply = await complete([
     {
       role: "system",
-      content: "Turn the author's rough notes into an editable portfolio blog draft. Preserve the author's facts and language, and do not invent achievements, statistics, links, or experiences. Use Markdown headings and fenced code blocks where they help. Return a JSON object with title (at most 140 characters), summary (at most 350 characters), and content (Markdown, without repeating the title as its first heading).",
+      content: `Turn the author's rough notes into an editable portfolio blog draft. Aim for approximately ${targetWords} words in the Markdown article body, excluding the title and summary. Keep it shorter if the notes are too sparse to support that length. Preserve the author's facts and language, and do not invent achievements, statistics, links, or experiences. Use Markdown headings and fenced code blocks where they help. Return a JSON object with title (at most 140 characters), summary (at most 350 characters), and content (Markdown, without repeating the title as its first heading).`,
     },
     { role: "user", content: notes },
   ], 28_000, true, 3_000);

@@ -531,6 +531,7 @@ function BlogEditor({ active, perform, operation, uploadsEnabled, confirmChange 
   confirmChange: (message: string) => boolean;
 }) {
   const [notes, setNotes] = useState("");
+  const [targetWords, setTargetWords] = useState("500");
   const [draft, setDraft] = useState<BlogDraft>({ title: "", summary: "", content: "" });
   const [publishId, setPublishId] = useState<string>();
   const [published, setPublished] = useState<string>();
@@ -546,6 +547,8 @@ function BlogEditor({ active, perform, operation, uploadsEnabled, confirmChange 
   const article = useRef<HTMLTextAreaElement>(null);
   const busy = Boolean(operation);
   const generating = operation === "Generating draft";
+  const wordTarget = Number(targetWords);
+  const validTarget = Number.isInteger(wordTarget) && wordTarget >= 100 && wordTarget <= 1_200;
 
   useEffect(() => {
     if (!active) return;
@@ -593,9 +596,10 @@ function BlogEditor({ active, perform, operation, uploadsEnabled, confirmChange 
   }
 
   function generate() {
+    if (!validTarget) return;
     if (draft.content && !confirmChange("Replace the current draft with a new AI draft?")) return;
     void perform("Generating draft", async () => {
-      const generated = await request<BlogDraft>("blog-draft", json("POST", { notes }));
+      const generated = await request<BlogDraft>("blog-draft", json("POST", { notes, targetWords: wordTarget }));
       setDraft(generated);
       setPublished(undefined);
     });
@@ -666,7 +670,14 @@ function BlogEditor({ active, perform, operation, uploadsEnabled, confirmChange 
           Rough notes for an AI draft
           <textarea rows={4} maxLength={6_000} value={notes} onChange={(event) => setNotes(event.target.value)} />
         </label>
-        <button className="portfolio-button secondary-button" type="button" onClick={generate} disabled={!notes.trim()}>
+        <label>
+          Target article length (words)
+          <input type="number" min={100} max={1_200} step={1} value={targetWords}
+            aria-invalid={!validTarget} aria-describedby="blog-draft-word-limit"
+            onChange={(event) => setTargetWords(event.target.value)} />
+        </label>
+        <p id="blog-draft-word-limit" className="portfolio-muted">Choose 100–1,200 words. The generated length is approximate.</p>
+        <button className="portfolio-button secondary-button" type="button" onClick={generate} disabled={!notes.trim() || !validTarget}>
           {generating ? "Generating draft…" : "Generate editable draft"}
         </button>
       </fieldset>

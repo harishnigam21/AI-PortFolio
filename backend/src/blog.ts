@@ -140,8 +140,10 @@ export function createBlogAdminRouter(db: Db, notify: (update: BlogNotification,
   router.post("/blog-draft", async (request, response) => {
     const notes = z.string().trim().min(1).max(6_000).safeParse(request.body?.notes);
     if (!notes.success) return response.status(422).json({ detail: "Enter up to 6,000 characters of rough notes." });
+    const target = z.number().int().min(100).max(1_200).default(500).safeParse(request.body?.targetWords);
+    if (!target.success) return response.status(422).json({ detail: "Choose a target between 100 and 1,200 words." });
     try {
-      const result = postSchema.parse(await generateBlogDraft(notes.data));
+      const result = postSchema.parse(await generateBlogDraft(notes.data, target.data));
       return response.json(result);
     } catch {
       return response.status(502).json({ detail: "Could not generate a draft. Try again or write the post manually." });
