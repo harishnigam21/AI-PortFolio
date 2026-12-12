@@ -1,10 +1,32 @@
 import type { Portfolio } from "./portfolio-data.js";
 
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+function concise(value: string, limit: number) {
+  if (value.length <= limit) return value;
+  return `${value.slice(0, limit - 3).replace(/\s+\S*$/, "").trimEnd()}...`;
+}
 
-export function buildResume(portfolio: Portfolio) {
-  const projects = [...portfolio.projects.MERN, ...portfolio.projects.PHP, ...portfolio.projects.WordPress]
-    .filter(({ featured }) => featured);
+function projectPoints(project: Project) {
+  const split = (value: string) => Array.from(
+    sentences.segment(value.trim().replace(/\s+/g, " ")), ({ segment }) => segment.trim(),
+  ).filter(Boolean);
+  const [main, ...details] = [...new Set([...split(project.short), ...split(project.long)])];
+  const tech = project.tech.trim().replace(/\s+/g, " ");
+  return [
+    main && concise(main, 200),
+    details[0] && concise(details[0], 160),
+    tech && concise(`Stack: ${tech}`, 160),
+  ].filter((point): point is string => Boolean(point));
+}
+
+type Project = Portfolio["projects"]["MERN"][number];
+
+export function buildResume(portfolio: Portfolio, downloadProjects?: Project[]) {
+  const projects = [...portfolio.projects.MERN, ...portfolio.projects.PHP, ...portfolio.projects.WordPress];
+  const selected = downloadProjects ?? projects.filter(({ featured }) => featured);
+  const moreProjects = selected.length
+    ? { url: projectsLink(portfolio.contact) }
+    : undefined;
   const profileLinks = [
     { label: "Portfolio", url: portfolio.contact.portfolioUrl ?? portfolio.contact.website },
     ...portfolio.contact.links.filter(({ icon }) => icon !== "email").map(({ name, link }) => ({ label: name, url: link })),
@@ -28,17 +50,24 @@ export function buildResume(portfolio: Portfolio) {
     experience: portfolio.experience,
     courses: portfolio.achievements.certificate.map(({ name, issuer }) => issuer ? `${name} - ${issuer}` : name),
     skills: portfolio.skills,
-    projects: projects.map((project) => {
-      const details = Array.from(sentences.segment(project.long.replace(/\s+/g, " ").trim()), ({ segment }) => segment.trim())
-        .slice(0, 2).join(" ");
+    moreProjects,
+    projects: selected.map((project) => {
       return {
         title: project.title,
-        points: [...new Set([project.short.trim(), details, project.tech && `Technologies: ${project.tech}`].filter(Boolean))],
+        points: projectPoints(project),
         liveUrl: publicResumeUrl(project.link),
         githubUrl: publicResumeUrl(project.githubLink),
       };
     }),
   };
+}
+
+function projectsLink(contact: Portfolio["contact"]) {
+  const site = publicResumeUrl(contact.portfolioUrl) ?? publicResumeUrl(contact.website);
+  if (!site) return undefined;
+  const url = new URL(site);
+  url.hash = "projects";
+  return url.href;
 }
 
 function publicResumeUrl(value?: string) {

@@ -2,7 +2,7 @@ import "dotenv/config";
 import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
 import { MongoClient } from "mongodb";
-import { getAiResponse, type Message } from "./openrouter.js";
+import { getAiResponse, selectResumeProjects, type Message } from "./openrouter.js";
 import { getPortfolio } from "./portfolio-store.js";
 import { withGitHubProjectDetails } from "./project-github.js";
 import { buildResume } from "./resume-content.js";
@@ -45,13 +45,17 @@ app.get("/api/portfolio", async (request, response) => {
   response.json(portfolio);
 });
 
+async function getSelectedResume() {
+  const portfolio = await getPortfolio(db);
+  return buildResume(portfolio, await selectResumeProjects(portfolio));
+}
+
 app.get("/api/resume", async (_request, response) => {
-  response.set("Cache-Control", "no-store").json(buildResume(await getPortfolio(db)));
+  response.set("Cache-Control", "no-store").json(await getSelectedResume());
 });
 
 app.get("/api/resume/download", async (_request, response) => {
-  const resume = buildResume(await getPortfolio(db));
-  const pdf = await generateResumePdf(resume);
+  const pdf = await generateResumePdf(await getSelectedResume());
   response.attachment("Harish-Nigam-Resume.pdf").set("Cache-Control", "no-store").send(pdf);
 });
 

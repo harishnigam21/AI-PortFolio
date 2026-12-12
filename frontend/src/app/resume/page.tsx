@@ -1,6 +1,7 @@
 ﻿import type { Metadata } from "next";
 import Link from "next/link";
-import { HiOutlineArrowDownTray } from "react-icons/hi2";
+import { HiOutlineArrowDownTray, HiOutlineArrowTopRightOnSquare } from "react-icons/hi2";
+import { SiGithub } from "react-icons/si";
 import type { Resume } from "../../../../backend/src/resume-content";
 import { backendUrl } from "../../services/portfolio";
 import ProjectUpdates from "../../components/ProjectUpdates";
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ResumePage() {
-  const response = await fetch(backendUrl("/api/resume"), { cache: "no-store", signal: AbortSignal.timeout(5_000) });
+  const response = await fetch(backendUrl("/api/resume"), { cache: "no-store", signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error(`Resume API returned HTTP ${response.status}`);
   const resume: Resume = await response.json();
 
@@ -66,16 +67,17 @@ export default async function ResumePage() {
         <h2>Projects</h2>
         {resume.projects.map(({ title, liveUrl, githubUrl, points }) => (
           <div className="resume-entry" key={githubUrl ?? liveUrl ?? title}>
-            <h3>{title}</h3>
-            {(liveUrl || githubUrl) && (
-              <p className="flex gap-3">
-                {liveUrl && <a href={liveUrl}>Live</a>}
-                {githubUrl && <a href={githubUrl}>GitHub</a>}
-              </p>
-            )}
-            <ul>{points.map((point) => <li key={point}>{point}</li>)}</ul>
+            <div className="resume-project-heading">
+              <h3>{title}</h3>
+              {(liveUrl || githubUrl) && <div className="resume-project-links">
+                {liveUrl && <a href={liveUrl} aria-label={`Live site for ${title}`} title="Live site"><HiOutlineArrowTopRightOnSquare aria-hidden="true" /></a>}
+                {githubUrl && <a href={githubUrl} aria-label={`GitHub repository for ${title}`} title="GitHub"><SiGithub aria-hidden="true" /></a>}
+              </div>}
+            </div>
+            {points.length > 0 && <ul>{points.map((point) => <li key={point}>{point}</li>)}</ul>}
           </div>
         ))}
+        {resume.projects.length > 0 && <p className="resume-project-note"><em>For project details and more work, visit <a href={resume.moreProjects?.url ?? "/#projects"}>my portfolio</a>.</em></p>}
         <section>
           <h2>Skills</h2>
           <ul>{resume.skills.map(({ label, values }) => <li key={label}><strong>{label}:</strong> {values}</li>)}</ul>
