@@ -6,6 +6,7 @@ import { cloudinaryConfigured, isSupportedImage, maximumImageSize, portfolioFold
 import { getPortfolioSnapshot, savePortfolio } from "./portfolio-store.js";
 import { portfolioSchema } from "./portfolio-validation.js";
 import { createBlogAdminRouter, type BlogNotification } from "./blog.js";
+import type { createSubscriptions } from "./subscriptions.js";
 
 const sessionCookie = "portfolio_admin";
 const sessionDuration = 8 * 60 * 60 * 1000;
@@ -32,7 +33,7 @@ export function createAdminRouter(
   db: Db,
   frontendOrigin: string,
   notify: (update: BlogNotification, isNew: boolean) => void | Promise<void>,
-  emailQuotaStatus: () => Promise<Date | null> = async () => null,
+  emailStatus?: ReturnType<typeof createSubscriptions>["emailStatus"],
 ) {
   const router = Router();
   const sessions = db.collection<{ _id: string; expiresAt: Date }>("admin_sessions");
@@ -107,7 +108,7 @@ export function createAdminRouter(
   });
   router.use(createBlogAdminRouter(db, notify));
   router.get("/email-status", async (_request, response) => {
-    response.json({ dailyQuotaRetryAt: await emailQuotaStatus() });
+    response.json(emailStatus ? await emailStatus() : { dailyQuotaRetryAt: null });
   });
 
   router.get("/portfolio", async (_request, response) => {

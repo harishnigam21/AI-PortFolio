@@ -27,7 +27,7 @@ app.use(express.json({ limit: "1mb" }));
 app.use("/api/admin", createAdminRouter(db, frontendOrigin, async (update, isNew) => {
   if (isNew) projectUpdates.notify(update);
   await subscriptions.enqueue(update.id, `New blog post: ${update.message}`, [update], update.committedAt);
-}, subscriptions.quotaStatus));
+}, subscriptions.emailStatus));
 app.use("/api/blog", createBlogRouter(db));
 app.use("/api/subscriptions", subscriptions.router);
 

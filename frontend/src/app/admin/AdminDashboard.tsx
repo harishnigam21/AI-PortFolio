@@ -30,6 +30,21 @@ interface BlogDraft {
   content: string;
 }
 
+const emailMetrics = [
+  ["verified", "Verified subscribers"], ["awaitingConfirmation", "Awaiting confirmation"],
+  ["queuedConfirmations", "Confirmation emails queued"], ["queuedUpdates", "Updates awaiting digest"],
+  ["queuedDigests", "Digests awaiting completion"], ["confirmationsAccepted", "Confirmations accepted by Resend"],
+  ["digestsAccepted", "Digest emails accepted by Resend"], ["unsubscribed", "Unsubscribes"],
+] as const;
+
+interface EmailStatus {
+  configured: boolean;
+  dailyQuotaRetryAt: string | null;
+  overdue: boolean;
+  counts: Record<typeof emailMetrics[number][0], number>;
+  recentFailures: { kind: "confirmation" | "digest"; at: string; reason: string }[];
+}
+
 type BlogMetrics = Omit<BlogStats, "reaction"> & { comments: number };
 interface BlogAnalytics {
   totals: BlogMetrics & { posts: number };
@@ -61,13 +76,14 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
 }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const signedIn = Boolean(snapshot);
-  const [emailQuotaRetryAt, setEmailQuotaRetryAt] = useState<string | null>(null);
+  const [emailStatus, setEmailStatus] = useState<EmailStatus>();
+  const [emailStatusError, setEmailStatusError] = useState(false);
   const [draft, setDraft] = useState(initialSnapshot?.data);
   const [analytics, setAnalytics] = useState<Analytics>();
   const [blogAnalytics, setBlogAnalytics] = useState<BlogAnalytics>();
   const [blogPage, setBlogPage] = useState(1);
   const [sectionId, setSectionId] = useState("profile");
-  const [view, setView] = useState<"editor" | "analytics" | "blog" | "blog-analytics">("editor");
+  const [view, setView] = useState<"editor" | "analytics" | "blog" | "blog-analytics" | "email">("editor");
   const [operation, setOperation] = useState("");
   const [password, setPassword] = useState("");
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | undefined>(
@@ -82,10 +98,14 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
     const controller = new AbortController();
     async function refreshEmailStatus() {
       try {
-        const result = await request<{ dailyQuotaRetryAt: string | null }>("email-status", { signal: controller.signal });
-        if (!controller.signal.aborted) setEmailQuotaRetryAt(result.dailyQuotaRetryAt);
+        const result = await request<EmailStatus>("email-status", { signal: controller.signal });
+        if (!result.counts) throw new Error("Email analytics unavailable");
+        if (!controller.signal.aborted) {
+          setEmailStatus(result);
+          setEmailStatusError(false);
+        }
       } catch {
-        // Other dashboard features remain available if email status cannot be loaded.
+        if (!controller.signal.aborted) setEmailStatusError(true);
       }
     }
     void refreshEmailStatus();
@@ -234,10 +254,14 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
         </div>
       </header>
 
-      {emailQuotaRetryAt && (
+      {emailStatus && (!emailStatus.configured || emailStatus.dailyQuotaRetryAt
+        || emailStatus.overdue || emailStatus.recentFailures.length > 0) && (
         <p className="admin-notice" data-error="true" role="status">
-          Resend’s daily email limit has been reached. Confirmation and update emails are queued.
-          {" "}Sending will retry after {new Date(emailQuotaRetryAt).toLocaleString()}.
+          {!emailStatus.configured ? "Email delivery is not configured."
+            : emailStatus.dailyQuotaRetryAt
+              ? `Resend’s daily limit was reached. Queued emails will retry after ${new Date(emailStatus.dailyQuotaRetryAt).toLocaleString()}.`
+              : emailStatus.recentFailures[0]?.reason ?? "A daily digest is more than 15 minutes overdue."}
+          {" "}<button type="button" className="underline" onClick={() => setView("email")}>View email analytics</button>
         </p>
       )}
       <div className="admin-workspace md:max-h-screen md:overflow-hidden">
@@ -246,6 +270,7 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
           <button type="button" aria-pressed={view === "blog"} onClick={() => setView("blog")} disabled={Boolean(operation)}>Blog</button>
           <button type="button" aria-pressed={view === "blog-analytics"} onClick={() => loadBlogAnalytics(1)} disabled={Boolean(operation)}>Blog analytics</button>
           <button type="button" aria-pressed={view === "analytics"} onClick={showAnalytics} disabled={Boolean(operation)}>Analytics and chats</button>
+          <button type="button" aria-pressed={view === "email"} onClick={() => setView("email")} disabled={Boolean(operation)}>Email analytics</button>
         </nav>
 
         {view === "editor" ? (
@@ -309,8 +334,47 @@ export default function AdminDashboard({ initialSnapshot, initialError }: {
             {blogAnalytics && <BlogAnalyticsPanel analytics={blogAnalytics} page={blogPage} load={loadBlogAnalytics} busy={Boolean(operation)} />}
           </section>
         )}
+        {view === "email" && (
+          <section className="admin-analytics-scroll" aria-label="Email analytics">
+            <div className="admin-row admin-analytics-heading"><h2>Email analytics</h2></div>
+            {emailStatusError && <p className="admin-notice" role="status">Could not refresh email analytics. The dashboard will retry automatically.</p>}
+            {!emailStatus && !emailStatusError && <div className="loading-block blog-skeleton-body" role="status"><span className="sr-only">Loading email analytics</span></div>}
+            {emailStatus && <EmailAnalyticsPanel status={emailStatus} />}
+          </section>
+        )}
       </div>
     </main>
+  );
+}
+
+function EmailAnalyticsPanel({ status }: { status: EmailStatus }) {
+  return (
+    <div className="admin-analytics">
+      <div className="blog-analytics-metrics">
+        {emailMetrics.map(([metric, label]) => (
+          <div key={metric} className="admin-panel">
+            <p>{label}</p><strong>{status.counts[metric].toLocaleString()}</strong>
+          </div>
+        ))}
+      </div>
+      <section className="admin-panel">
+        <h2>Delivery issues</h2>
+        {!status.configured && <p>Set RESEND_API_KEY, SUBSCRIPTION_EMAIL_FROM and SUBSCRIPTION_API_ORIGIN to enable email delivery.</p>}
+        {status.overdue && <p>One or more daily digests are more than 15 minutes overdue.</p>}
+        {status.recentFailures.length === 0 ? <p className="portfolio-muted">No unresolved send failures recorded in the last 24 hours.</p> : (
+          <ul className="admin-blog-posts">
+            {status.recentFailures.map(({ at, kind, reason }, index) => (
+              <li key={`${at}-${index}`}>
+                <strong>{kind === "confirmation" ? "Confirmation" : "Digest"}</strong>{" "}
+                <time dateTime={at}>{new Date(at).toLocaleString()}</time>
+                <p>{reason}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="portfolio-muted">Send and unsubscribe totals count events recorded since email analytics was enabled. Resend acceptance confirms that the provider queued an email for delivery.</p>
+      </section>
+    </div>
   );
 }
 

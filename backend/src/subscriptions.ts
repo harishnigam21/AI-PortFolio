@@ -33,6 +33,13 @@ interface Delivery {
   after?: string;
   done?: boolean;
 }
+interface MailActivity {
+  _id: string;
+  kind: "confirmation" | "digest" | "unsubscribe";
+  state: "accepted" | "failed" | "quota" | "unsubscribed";
+  at: Date;
+  reason?: string;
+}
 
 const token = () => randomBytes(32).toString("hex");
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -62,6 +69,7 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
   const updates = db.collection<QueuedUpdate>("email_update_deliveries");
   const deliveries = db.collection<Delivery>("email_daily_digests");
   const status = db.collection<{ _id: string; retryAt: Date }>("email_delivery_status");
+  const activity = db.collection<MailActivity>("email_activity");
   const statusId = "resend-daily-quota";
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.SUBSCRIPTION_EMAIL_FROM?.trim();
@@ -75,6 +83,7 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
     subscribers.createIndex({ sendAfter: 1 }),
     updates.createIndex({ done: 1, scheduledFor: 1 }),
     deliveries.createIndex({ done: 1, availableAt: 1 }),
+    activity.createIndex({ state: 1, kind: 1, at: -1 }),
   ]).catch((error: unknown) => {
     indexes = undefined;
     throw error;
@@ -84,20 +93,37 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
     new URL(`/api/subscriptions/${action}?token=${value}`, apiOrigin).href;
 
   async function sendEmail(email: string, subject: string, text: string, key: string, html?: string) {
+    const kind = key.startsWith("verify-") ? "confirmation" : "digest";
+    const record = (state: MailActivity["state"], reason?: string) => activity.updateOne({ _id: key }, {
+      $set: { kind, state, at: new Date(), ...(reason ? { reason } : {}) },
+      ...(!reason ? { $unset: { reason: "" } } : {}),
+    }, { upsert: true });
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": key },
       body: JSON.stringify({ from, to: [email], subject: subject.replace(/[\r\n]+/g, " "), text, html }),
       signal: AbortSignal.timeout(8_000),
+    }).catch(async (error: unknown) => {
+      await record("failed", "Could not reach the email provider.");
+      throw error;
     });
-    if (response.ok) return;
+    if (response.ok) {
+      await record("accepted");
+      return;
+    }
     const failure = response.status === 429 ? await response.json().catch(() => null) : null;
     if (failure?.name === "daily_quota_exceeded" || failure?.code === "daily_quota_exceeded") {
       const retryAt = new Date();
       retryAt.setUTCHours(24, 0, 5, 0);
       await status.updateOne({ _id: statusId }, { $max: { retryAt } }, { upsert: true });
+      await record("quota", "Resend daily quota reached.");
       throw new DailyQuotaError(retryAt);
     }
+    const reason = response.status === 401 || response.status === 403
+      ? `Resend refused authorization or the sender (HTTP ${response.status}). Check the API key and verified sending domain.`
+      : response.status === 429 ? "Resend rate limit reached. Delivery will retry."
+        : `Resend did not accept the email (HTTP ${response.status}). Delivery will retry.`;
+    await record("failed", reason);
     throw new Error(`Email provider returned HTTP ${response.status}`);
   }
 
@@ -158,7 +184,12 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
   router.post("/unsubscribe", async (request, response) => {
     const parsed = tokenSchema.safeParse(request.query.token);
     if (!parsed.success) return renderPage(response.status(400), "Invalid link", "Open the unsubscribe link from your update email.");
-    await subscribers.deleteOne({ unsubscribeToken: parsed.data, verifiedAt: { $exists: true } });
+    const removed = await subscribers.deleteOne({ unsubscribeToken: parsed.data, verifiedAt: { $exists: true } });
+    if (removed.deletedCount) {
+      await activity.updateOne({ _id: `unsubscribe-${hash(parsed.data)}` }, {
+        $setOnInsert: { kind: "unsubscribe", state: "unsubscribed", at: new Date() },
+      }, { upsert: true });
+    }
     return renderPage(response, "Unsubscribed", "This subscription will no longer receive portfolio updates.");
   });
 
@@ -271,12 +302,39 @@ export function createSubscriptions(db: Db, frontendOrigin: string) {
     return pause?.retryAt ?? null;
   }
 
+  async function emailStatus() {
+    await ensureIndexes();
+    const now = new Date();
+    const recent = new Date(now.getTime() - 86_400_000);
+    const late = new Date(now.getTime() - 15 * 60_000);
+    const [dailyQuotaRetryAt, verified, awaitingConfirmation, queuedConfirmations, queuedUpdates, queuedDigests,
+      overdueUpdates, overdueDigests, confirmationsAccepted, digestsAccepted, unsubscribed, recentFailures] = await Promise.all([
+      quotaStatus(),
+      subscribers.countDocuments({ verifiedAt: { $exists: true } }),
+      subscribers.countDocuments({ verifiedAt: { $exists: false }, expiresAt: { $gt: now } }),
+      subscribers.countDocuments({ pendingVerification: { $exists: true }, expiresAt: { $gt: now } }),
+      updates.countDocuments({ done: false }),
+      deliveries.countDocuments({ done: false }),
+      updates.countDocuments({ done: false, scheduledFor: { $lte: late } }),
+      deliveries.countDocuments({ done: false, scheduledFor: { $lte: late } }),
+      activity.countDocuments({ state: "accepted", kind: "confirmation" }),
+      activity.countDocuments({ state: "accepted", kind: "digest" }),
+      activity.countDocuments({ state: "unsubscribed", kind: "unsubscribe" }),
+      activity.find({ state: "failed", at: { $gte: recent } }).sort({ at: -1 }).limit(10).toArray(),
+    ]);
+    return {
+      configured, dailyQuotaRetryAt, overdue: overdueUpdates + overdueDigests > 0,
+      counts: { verified, awaitingConfirmation, queuedConfirmations, queuedUpdates, queuedDigests, confirmationsAccepted, digestsAccepted, unsubscribed },
+      recentFailures: recentFailures.map(({ kind, at, reason }) => ({ kind, at, reason })),
+    };
+  }
+
   const timer = configured ? setInterval(processDeliveries, 5_000) : undefined;
   timer?.unref();
   return {
     router,
     enabled: configured,
-    quotaStatus,
+    emailStatus,
     async enqueue(id: string, subject: string, items: EmailUpdate[], createdAt: Date) {
       if (!configured || !items.length) return;
       await updates.updateOne({ _id: id }, {
