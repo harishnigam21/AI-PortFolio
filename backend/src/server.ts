@@ -18,6 +18,7 @@ if (!MONGO_URL || !DB_NAME) throw new Error("MONGO_URL and DB_NAME are required"
 const client = new MongoClient(MONGO_URL);
 const db = client.db(DB_NAME);
 const app = express();
+if (process.env.TRUST_LOOPBACK_PROXY === "true") app.set("trust proxy", "loopback");
 const frontendOrigin = new URL(FRONTEND_HOST?.trim() || "http://localhost:3000").origin;
 app.use(cors({ origin: frontendOrigin, credentials: true }));
 const subscriptions = createSubscriptions(db, frontendOrigin);

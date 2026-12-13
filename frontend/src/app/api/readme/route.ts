@@ -22,21 +22,28 @@ export async function GET(request: Request) {
     if (!published) return Response.json({ error: "Repository is not listed in the portfolio" }, { status: 404 });
 
     const token = process.env.GITHUB_TOKEN || process.env.VITE_PUBLIC_GITHUB_TOKEN;
+    const privateReadmes = new Set(
+      (process.env.GITHUB_PRIVATE_README_REPOS ?? "").toLowerCase().split(",").map((entry) => entry.trim()),
+    );
     const apiUrl = `https://api.github.com/repos/${owner}/${repo}`;
     const signal = AbortSignal.timeout(7_000);
     const headers = new Headers({ Accept: "application/vnd.github.raw+json" });
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
       const repository = await fetch(apiUrl, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal });
-      if (!repository.ok || (await repository.json()).private !== false) {
-        return Response.json({ error: "Public repository could not be verified" }, { status: repository.status === 404 || repository.ok ? 404 : 502 });
+      if (!repository.ok) return Response.json({ error: "Repository could not be verified" }, { status: repository.status === 404 ? 404 : 502 });
+      const metadata = await repository.json();
+      const approvedPrivateReadme = metadata.private === true && privateReadmes.has(path)
+        && typeof metadata.full_name === "string" && metadata.full_name.toLowerCase() === path;
+      if (metadata.private !== false && !approvedPrivateReadme) {
+        return Response.json({ error: "README preview is unavailable" }, { status: 404 });
       }
     }
     const response = await fetch(`${apiUrl}/readme`, { headers, cache: "no-store", signal });
     if (!response.ok) {
       return Response.json({ error: "Failed to fetch README" }, { status: response.status === 404 ? 404 : 502 });
     }
-    return Response.json({ markdown: await response.text() });
+    return Response.json({ markdown: await response.text() }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return Response.json({ error: "Failed to fetch README" }, { status: 502 });
   }

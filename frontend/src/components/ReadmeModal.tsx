@@ -12,22 +12,28 @@ type Props = {
 export default function ReadmeModal({ repo, isOpen, onClose }: Props) {
   const [content, setContent] = useState("");
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!isOpen || !repo) return;
     const reference = githubRepository(repo);
     if (!reference) return;
+    let cancelled = false;
     const load = async () => {
       setLoading(true);
+      setFailed(false);
+      setContent("");
       try {
         const md = await fetchReadme(reference.owner, reference.repo);
-        setContent(md);
-      } catch (err) {
-        console.error(err);
+        if (!cancelled) setContent(md);
+      } catch {
+        if (!cancelled) setFailed(true);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      setLoading(false);
     };
 
     load();
+    return () => { cancelled = true; };
   }, [isOpen, repo]);
 
   if (!isOpen) return null;
@@ -73,6 +79,8 @@ export default function ReadmeModal({ repo, isOpen, onClose }: Props) {
               <div className="h-4 bg-gray-700 rounded w-full" />
               <div className="h-4 bg-gray-700 rounded w-5/6" />
             </div>
+          ) : failed ? (
+            <p role="status">README preview is unavailable.</p>
           ) : (
             <div className="w-full lg:w-[75%]">
               <ReadmeViewer content={content} />
